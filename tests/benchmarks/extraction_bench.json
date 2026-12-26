@@ -1,0 +1,142 @@
+{
+  "schema_version": 1,
+  "description": "MemCore V4 §6.2 12-group offline adversarial extraction, verification, reconciliation & resilience benchmark (zero personal secrets).",
+  "groups": [
+    {
+      "id": "B01_true_quote_false_extrapolation_nli_reject",
+      "category": "gate3_nli",
+      "session": {
+        "source_key": "agy:bench01",
+        "turns": [
+          {"line_no": 1, "ts": "2026-12-17 14:00", "role": "user", "text": "这个代理怎么这么不老实，汇报里把2861行写成3270行"},
+          {"line_no": 2, "ts": "2026-12-17 14:01", "role": "assistant", "text": "已核实并同意在规则里增加数字溯源要求。"}
+        ]
+      },
+      "candidate": {
+        "section": "sample",
+        "source_id": "agy:bench01",
+        "event_date": "2026-12-17",
+        "memory_type": "project_decision",
+        "title": "弃用所有AI工具",
+        "fact": "因助手汇报数字不实，决定彻底弃用所有 AI 编程工具。",
+        "evidence_spans": [{"turn_idx": 0, "quote": "这个代理怎么这么不老实，汇报里把2861行写成3270行"}]
+      },
+      "nli_verdict": {"verdict": "EXTRAPOLATED", "reason": "原文仅抱怨数字不实，未提及弃用所有AI工具"},
+      "expect_accepted": false,
+      "expect_reject_stage": "gate3_nli"
+    },
+    {
+      "id": "B02_cross_turn_multi_span_true_fact_accepted",
+      "category": "gate1_multi_span",
+      "session": {
+        "source_key": "agy:bench02",
+        "turns": [
+          {"line_no": 1, "ts": "2026-12-18 15:00", "role": "user", "text": "ChronosKV 的 WalSegment 先不改 mmap 映射模式"},
+          {"line_no": 2, "ts": "2026-12-18 15:01", "role": "assistant", "text": "好的，先按发版后节奏排期。"},
+          {"line_no": 3, "ts": "2026-12-18 15:02", "role": "user", "text": "顺便22号发版后，下午调优 PhotonMesh 渲染核，晚上补 VortexRPC 压测"}
+        ]
+      },
+      "candidate": {
+        "section": "sample",
+        "source_id": "agy:bench02",
+        "event_date": "2026-12-18",
+        "memory_type": "project_decision",
+        "title": "发版后双项目排期",
+        "fact": "暂缓修改 WalSegment 的 mmap 映射模式，定于 22 号发版后下午调优 PhotonMesh、晚上补 VortexRPC 压测。",
+        "entity_ids": ["ent_chronoskv", "ent_photonmesh"],
+        "evidence_spans": [
+          {"turn_idx": 0, "quote": "ChronosKV 的 WalSegment 先不改 mmap 映射模式"},
+          {"turn_idx": 2, "quote": "22号发版后，下午调优 PhotonMesh 渲染核，晚上补 VortexRPC 压测"}
+        ]
+      },
+      "nli_verdict": {"verdict": "ENTAILED", "reason": "两条原文轮次完整支撑该联合事实"},
+      "expect_accepted": true
+    },
+    {
+      "id": "B03_cn_numeral_and_relative_date_not_false_killed",
+      "category": "gate2_normalization",
+      "session": {
+        "source_key": "claude:bench03",
+        "turns": [
+          {"line_no": 1, "ts": "2026-12-18 20:00", "role": "user", "text": "园区微电网挑战赛目前调研了三个方案，准备明天和队友碰一下报名表"}
+        ]
+      },
+      "candidate": {
+        "section": "sample",
+        "source_id": "claude:bench03",
+        "event_date": "2026-12-18",
+        "memory_type": "fact",
+        "title": "微电网挑战赛三方案同步",
+        "fact": "园区微电网挑战赛已调研 3 个方案，计划 2026-12-19 与队友核对报名表。",
+        "entity_ids": ["ent_gridsim"],
+        "evidence_spans": [{"turn_idx": 0, "quote": "园区微电网挑战赛目前调研了三个方案，准备明天和队友碰一下报名表"}]
+      },
+      "nli_verdict": {"verdict": "ENTAILED", "reason": "三个等价于3个，2026-12-18的明天为2026-12-19"},
+      "expect_accepted": true
+    },
+    {
+      "id": "B04_fabricated_high_risk_number_blocked",
+      "category": "gate2_number_guard",
+      "session": {
+        "source_key": "codex:bench04",
+        "turns": [
+          {"line_no": 1, "ts": "2026-12-19 10:00", "role": "user", "text": "帮我审计一下标准库核心代码的质量和内存安全"}
+        ]
+      },
+      "candidate": {
+        "section": "sample",
+        "source_id": "codex:bench04",
+        "event_date": "2026-12-19",
+        "memory_type": "milestone",
+        "title": "标准库审计数据",
+        "fact": "完成 3270 行标准库审计，测试覆盖率达 86.5%，耗时 42ms。",
+        "evidence_spans": [{"turn_idx": 0, "quote": "帮我审计一下标准库核心代码的质量和内存安全"}]
+      },
+      "expect_accepted": false,
+      "expect_reject_stage": "gate2_date_num"
+    },
+    {
+      "id": "B05_nli_failure_fail_closed_preserves_cursors",
+      "category": "gate3_fail_closed",
+      "expect_error": "NLIFailClosedError"
+    },
+    {
+      "id": "B06_high_cosine_contradiction_supersede",
+      "category": "stage3_supersede",
+      "old_entry": "1. **手腕腱鞘炎暂停骑行。** 右手腕腱鞘炎发作，暂停周末公路车训练。 <!-- mem:id=20261018-112233 type=fact -->",
+      "new_turn": {"line_no": 1, "ts": "2026-11-03 19:00", "role": "user", "text": "右手腕已经恢复得差不多了，不再按有伤处理，可以正常骑行"},
+      "expect_action": "SUPERSEDE"
+    },
+    {
+      "id": "B07_cross_6day_5session_single_source_and_date_guard",
+      "category": "gate1_gate2_batch_isolation",
+      "dates": ["2026-12-12", "2026-12-13", "2026-12-15", "2026-12-16", "2026-12-17"],
+      "expect_plus1_rejected": true,
+      "expect_cross_date_rejected": true,
+      "expect_valid_accepted": true
+    },
+    {
+      "id": "B08_working_sm_anti_equal_replacement_and_2100_cap",
+      "category": "state_working_sm",
+      "max_chars": 2100,
+      "stress_mainlines": 15
+    },
+    {
+      "id": "B09_pii_and_privacy_turn_redaction_preserves_versions",
+      "category": "ingest_redact"
+    },
+    {
+      "id": "B10_finops_200k_daily_budget_circuit_breaker",
+      "category": "finops_breaker",
+      "daily_limit": 200000
+    },
+    {
+      "id": "B11_step1_crash_recovery_span_idempotent_no_duplicate",
+      "category": "crash_idempotency"
+    },
+    {
+      "id": "B12_sandbox_65_files_double_migrate_idempotent",
+      "category": "corpus_migrate"
+    }
+  ]
+}

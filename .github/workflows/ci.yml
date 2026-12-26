@@ -1,0 +1,98 @@
+name: MemCore CI
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+env:
+  PYTHONUTF8: "1"
+  PYTHONDONTWRITEBYTECODE: "1"
+
+jobs:
+  test:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, ubuntu-latest, windows-latest]
+        python-version: ["3.11", "3.12", "3.13", "3.14"]
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - name: Check source hygiene before building
+        run: |
+          python -I -B - <<'PY'
+          import re, tomllib
+          from pathlib import Path
+          forbidden = re.compile(r"/(?:Users|home)/|[a-z]:[\\/]+Users[\\/]+|personal_" r"life|Personal"
+                                 r"LifeAdapter|life_cli_" r"patcher|patch-" r"life-cli", re.I)
+          for root in ("src/memcore", "tests/unit", "bin"):
+              if root == "bin" and not Path(root).exists():
+                  continue
+              files = sorted(Path(root).rglob("*.py"))
+              assert files, root
+              for path in files:
+                  source = path.read_text(encoding="utf-8")
+                  assert len(source.splitlines()) < 350 and not forbidden.search(source), path
+          for doc in ("README.md", "README_zh.md", "LICENSE", "pyproject.toml"):
+              source = Path(doc).read_text(encoding="utf-8")
+              assert source.strip() and not forbidden.search(source), doc
+          project = tomllib.loads(Path("pyproject.toml").read_text(encoding="utf-8"))["project"]
+          assert project["version"] == "0.5.0"
+          PY
+
+      - name: Build once and verify wheel contents
+        run: |
+          python -I -B - <<'PY'
+          import hashlib, os, subprocess, sys, tempfile, zipfile
+          from pathlib import Path
+          work = Path(tempfile.mkdtemp(dir=os.environ["RUNNER_TEMP"])).resolve()
+          assert not work.is_relative_to(Path.cwd().resolve())
+          subprocess.run([sys.executable, "-m", "pip", "wheel", "--no-deps", ".", "-w", str(work)], check=True)
+          wheel, = work.glob("*.whl")
+          with zipfile.ZipFile(wheel) as archive:
+              assert archive.testzip() is None
+              for asset in ("index.html", "styles.css", "app.js"):
+                  assert archive.read("memcore/ui/static/" + asset).strip()
+              metadata = archive.read("memcore-0.5.0.dist-info/METADATA").decode().splitlines()
+              assert "Version: 0.5.0" in metadata and "Name: memcore" in metadata
+          digest = hashlib.sha256(wheel.read_bytes()).hexdigest()
+          print(wheel.name, digest)
+          with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as env:
+              print(f"WHEEL={wheel}", f"WHEEL_SHA256={digest}", sep="\n", file=env)
+          PY
+
+      - name: Env A core smoke and Env B daemon suite outside the checkout
+        run: |
+          python -I -B - <<'PY'
+          import hashlib, os, shutil, subprocess, venv
+          from pathlib import Path
+          wheel = Path(os.environ["WHEEL"])
+          probe = Path("tests/unit/wheel_smoke.py").read_bytes()
+          for mode in ("A", "B"):
+              print("Testing Env", mode, flush=True)
+              env = wheel.parent / ("env" + mode)
+              run = wheel.parent / ("run" + mode)
+              run.mkdir()
+              venv.EnvBuilder(with_pip=True).create(env)
+              py = env / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
+              def invoke(*args, **kwargs):
+                  subprocess.run([str(py), "-I", "-B", "-X", "utf8", *args], cwd=run, check=True, **kwargs)
+              assert hashlib.sha256(wheel.read_bytes()).hexdigest() == os.environ["WHEEL_SHA256"]
+              install = ["--no-deps", str(wheel)] if mode == "A" else [str(wheel) + "[daemon]"]
+              invoke("-m", "pip", "install", *install)
+              invoke("-", mode, input=probe, timeout=180)
+              if mode == "B":
+                  shutil.copytree("tests", run / "tests")
+                  assert not (run / "src").exists() and not (run / "pyproject.toml").exists()
+                  for pattern in ("test_*.py", "test_m5a_platform.py", "test_m5a_runtime.py"):
+                      assert any((run / "tests/unit").glob(pattern)), pattern
+                      invoke("-m", "unittest", "discover", "-s", "tests/unit", "-p", pattern)
+          PY

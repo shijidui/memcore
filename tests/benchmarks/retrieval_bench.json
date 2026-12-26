@@ -1,0 +1,478 @@
+{
+  "schema_version": 2,
+  "description": "100% synthetic high-density 4-quadrant retrieval benchmark (72 active + 11 inactive chunks; strict mem_id scoring).",
+  "q1_positive": [
+    {
+      "name": "chronoskv_wal_checksum_constraint",
+      "query": "ChronosKV 的 WalSegment 写盘校验怎么规定的",
+      "cwd": "/workspace/ChronosKV",
+      "expect_ids": ["20261012-ck0001"]
+    },
+    {
+      "name": "chronoskv_mmap_replaced_by_pwrite",
+      "query": "ChronosKV 为什么弃用 mmap 写日志改成显式 pwrite",
+      "cwd": "/workspace/other",
+      "expect_ids": ["20261212-ck0009"]
+    },
+    {
+      "name": "chronoskv_anchor_bloom_v2_cross_dir",
+      "query": "bloom_v2 每键分配了多少 bit",
+      "cwd": "/workspace/other",
+      "expect_ids": ["20261012-ck0003"]
+    },
+    {
+      "name": "chronoskv_zstd_compression_decision",
+      "query": "ChronosKV 冷数据压缩算法最后选了什么",
+      "cwd": "/workspace/ChronosKV",
+      "expect_ids": ["20261219-ck0013"]
+    },
+    {
+      "name": "chronoskv_unix_socket_metrics_constraint",
+      "query": "ChronosKV 健康指标能不能开放公网 HTTP 管理端口",
+      "cwd": "/workspace/ChronosKV",
+      "expect_ids": ["20261212-ck0011"]
+    },
+    {
+      "name": "photonmesh_raypacket_alignment_constraint",
+      "query": "RayPacket8 结构体内存对齐和热循环有什么硬约束",
+      "cwd": "/workspace/other",
+      "expect_ids": ["20261012-pm0002"],
+      "forbid_types": ["emotional_pulse"]
+    },
+    {
+      "name": "photonmesh_bvh_builder_sah_decision",
+      "query": "PhotonMesh 的 bvh_builder 当初怎么选的切分策略",
+      "cwd": "/workspace/PhotonMesh",
+      "expect_ids": ["20261012-pm0001"]
+    },
+    {
+      "name": "photonmesh_linear_srgb_colorspace",
+      "query": "PhotonMesh 内部辐射度计算用什么色彩空间",
+      "cwd": "/workspace/PhotonMesh",
+      "expect_ids": ["20261219-pm0010"]
+    },
+    {
+      "name": "vortexrpc_zerocopy_frame_header",
+      "query": "ZeroCopyFrame 头部固定长度和解析规范是什么",
+      "cwd": "/workspace/VortexRPC",
+      "expect_ids": ["20261104-vr0001"]
+    },
+    {
+      "name": "vortexrpc_non_idempotent_retry_constraint",
+      "query": "VortexRPC 写操作能不能开启客户端自动重试",
+      "cwd": "/workspace/VortexRPC",
+      "expect_ids": ["20261212-vr0010"]
+    },
+    {
+      "name": "vortexrpc_ringtransport_lockfree",
+      "query": "RingTransport 跨线程传输队列用了什么结构",
+      "cwd": "/workspace/other",
+      "expect_ids": ["20261104-vr0002"]
+    },
+    {
+      "name": "devcockpit_sandbox_permission_constraint",
+      "query": "PluginSandbox 对未授权插件访问网络和环境变量有什么红线",
+      "cwd": "/workspace/DevCockpit",
+      "expect_ids": ["20261118-dc0001"]
+    },
+    {
+      "name": "devcockpit_hookbroker_timeout",
+      "query": "HookBroker 插件超时熔断设为多少毫秒",
+      "cwd": "/workspace/other",
+      "expect_ids": ["20261212-dc0005"]
+    },
+    {
+      "name": "devcockpit_ed25519_signing",
+      "query": "cockpit-cli 安装第三方插件包时怎么校验签名",
+      "cwd": "/workspace/DevCockpit",
+      "expect_ids": ["20261219-dc0008"]
+    },
+    {
+      "name": "leafnotes_webp_image_constraint",
+      "query": "LeafNotes 站内截图格式和单图大小上限是多少",
+      "cwd": "/workspace/LeafNotes",
+      "expect_ids": ["20261202-ln0005"]
+    },
+    {
+      "name": "sliding_entity_carryover_chronoskv",
+      "query": "我上次把那个写盘内存映射改成啥方式了",
+      "cwd": "/workspace/other",
+      "sliding_entities": ["ent_chronoskv"],
+      "expect_ids": ["20261212-ck0009"]
+    },
+    {
+      "name": "venting_fatigue_in_coding_dir_allows_pulse",
+      "query": "好累今天脑子彻底转不动了，先不想看死锁了",
+      "cwd": "/workspace/ChronosKV",
+      "expect_ids": ["20261219-ep0001"]
+    },
+    {
+      "name": "anxiety_star_feedback_pulse",
+      "query": "我最近对开源项目反馈平淡有点焦虑",
+      "cwd": "/workspace/other",
+      "expect_ids": ["20261219-ep0002"]
+    },
+    {
+      "name": "paraphrase_wrist_injury_cycling_zero_overlap",
+      "query": "我右手腕的旧毛病现在彻底好了吗，周末能不能继续骑单车",
+      "cwd": "/workspace/other",
+      "expect_ids": ["20261118-lf0002"]
+    },
+    {
+      "name": "paraphrase_pet_allergy_food_natural",
+      "query": "我家养的那只橘猫吃哪种零食会肠胃不舒服",
+      "cwd": "/workspace/other",
+      "expect_ids": ["20261012-lf0002"]
+    },
+    {
+      "name": "paraphrase_benchmark_discipline_natural",
+      "query": "我对性能基准测试报告定过什么铁规矩",
+      "cwd": "/workspace/other",
+      "expect_ids": ["20261012-hc0001"]
+    },
+    {
+      "name": "paraphrase_leafnotes_no_tracker_natural",
+      "query": "我搭的那个技术文档站点对外链统计和访客追踪怎么规定的",
+      "cwd": "/workspace/other",
+      "expect_ids": ["20261104-ln0001"]
+    },
+    {
+      "name": "paraphrase_gridsim_quit_natural",
+      "query": "我后来还去不去参加那个微电网比赛了",
+      "cwd": "/workspace/other",
+      "expect_ids": ["20261212-gs0005"]
+    },
+    {
+      "name": "paraphrase_monthly_spending_cap_natural",
+      "query": "我给自己定的每个月买书和数码外设最多花多少钱",
+      "cwd": "/workspace/other",
+      "expect_ids": ["20261202-lf0006"]
+    },
+    {
+      "name": "paraphrase_coffee_habit_natural",
+      "query": "我平时下午喝手冲咖啡有什么讲究，晚上几点后不喝",
+      "cwd": "/workspace/other",
+      "expect_ids": ["20261202-lf0007"]
+    },
+    {
+      "name": "paraphrase_collaboration_boundary_natural",
+      "query": "我对助手在技术方案有分歧时能不能替我拍板有什么底线",
+      "cwd": "/workspace/other",
+      "expect_ids": ["20261219-hc0003"]
+    }
+  ],
+  "q2_hard_negative": [
+    {
+      "name": "generic_dp_memoization",
+      "query": "动态规划记忆化搜索怎么设计状态转移和剪枝",
+      "cwd": "/workspace/algo"
+    },
+    {
+      "name": "generic_tcp_nagle_decision",
+      "query": "TCP 要不要开 Nagle 算法和延迟确认",
+      "cwd": "/workspace/net"
+    },
+    {
+      "name": "generic_btree_vs_bplustree",
+      "query": "B 树和 B+ 树的取舍以及页分裂区别",
+      "cwd": "/workspace/db"
+    },
+    {
+      "name": "generic_pep8_style_guide",
+      "query": "PEP8 代码风格规范有哪些关键要点",
+      "cwd": "/workspace/py"
+    },
+    {
+      "name": "generic_bitcoin_wallet_security",
+      "query": "比特币钱包助记词与冷存储安全方案",
+      "cwd": "/workspace/crypto"
+    },
+    {
+      "name": "generic_cpp20_coroutines",
+      "query": "C++20 协程无栈状态机 promise_type 原理详解",
+      "cwd": "/workspace/cpp"
+    },
+    {
+      "name": "generic_riscv_sv39_pagetable",
+      "query": "RISC-V 多级页表 SV39 虚拟地址翻译流程",
+      "cwd": "/workspace/os"
+    },
+    {
+      "name": "polite_imperative_python_mergesort",
+      "query": "帮我用 Python 写一个自底向上的归并排序",
+      "cwd": "/workspace/algo"
+    },
+    {
+      "name": "polite_imperative_dp_state_transition",
+      "query": "帮我写一下区间动态规划的状态转移方程和复杂度分析",
+      "cwd": "/workspace/algo"
+    },
+    {
+      "name": "polite_imperative_redblack_explain",
+      "query": "给我解释一下红黑树插入后左旋和右旋的修复条件",
+      "cwd": "/workspace/algo"
+    },
+    {
+      "name": "generic_personal_tax_deduction",
+      "query": "个人所得税专项附加扣除额度怎么核算",
+      "cwd": "/workspace/other"
+    },
+    {
+      "name": "generic_rust_borrow_checker",
+      "query": "Rust 生命周期标注与借用检查器 NLL 规则",
+      "cwd": "/workspace/rust"
+    },
+    {
+      "name": "generic_linux_epoll_et_lt",
+      "query": "Linux epoll 边缘触发与水平触发在处理短读时的差异",
+      "cwd": "/workspace/net"
+    },
+    {
+      "name": "generic_katex_pagefind_static",
+      "query": "静态网站如何整合 KaTeX 和 Pagefind 做离线搜索",
+      "cwd": "/workspace/web"
+    },
+    {
+      "name": "generic_posix_pthread_condvar",
+      "query": "POSIX pthread 互斥锁与条件变量虚假唤醒的处理机制对比",
+      "cwd": "/workspace/os"
+    },
+    {
+      "name": "generic_git_rebase_merge_cli",
+      "query": "Git rebase 与 merge 的命令行参数及提交图谱行为区别",
+      "cwd": "/workspace/tools"
+    },
+    {
+      "name": "first_person_pseudo_personal_vm_pagetable",
+      "query": "我平时怎么理解虚拟内存多级页表和 TLB 缺失代价",
+      "cwd": "/workspace/os"
+    },
+    {
+      "name": "first_person_pseudo_personal_quicksort",
+      "query": "我之前学过的快速排序三路划分最坏情况怎么证明",
+      "cwd": "/workspace/algo"
+    },
+    {
+      "name": "ambient_chronoskv_cwd_unrelated_rbtree",
+      "query": "红黑树插入节点后叔节点为红色时的变色修复步骤",
+      "cwd": "/workspace/ChronosKV"
+    },
+    {
+      "name": "ambient_chronoskv_cwd_unrelated_dijkstra",
+      "query": "Dijkstra 最短路径算法为什么不能处理负权边",
+      "cwd": "/workspace/ChronosKV"
+    },
+    {
+      "name": "ambient_photonmesh_cwd_unrelated_quic",
+      "query": "HTTP/3 QUIC 协议如何解决队头阻塞与连接迁移",
+      "cwd": "/workspace/PhotonMesh"
+    },
+    {
+      "name": "ambient_vortexrpc_cwd_unrelated_sql_mvcc",
+      "query": "PostgreSQL VACUUM 清理死元组与事务 ID 回卷原理",
+      "cwd": "/workspace/VortexRPC"
+    },
+    {
+      "name": "chronoskv_coding_suppresses_pulse_and_leafnotes",
+      "query": "检查 WalSegment 顺序追加写入时的扇区对齐和刷盘批次大小",
+      "cwd": "/workspace/ChronosKV",
+      "forbid_types": ["emotional_pulse"],
+      "forbid_entities": ["ent_leafnotes", "ent_photonmesh"]
+    },
+    {
+      "name": "photonmesh_coding_suppresses_pulse_and_chronoskv",
+      "query": "优化 RayPacket8 射线与包围盒相交测试的分支预测命中率",
+      "cwd": "/workspace/PhotonMesh",
+      "forbid_types": ["emotional_pulse"],
+      "forbid_entities": ["ent_chronoskv", "ent_vortexrpc"]
+    }
+  ],
+  "q3_bitemporal": [
+    {
+      "name": "superseded_wrist_injury_blocked",
+      "query": "我右手腕腱鞘炎发作暂停公路车骑行戴护腕",
+      "cwd": "/workspace/other",
+      "forbid_ids": ["20261012-lf0001"],
+      "expect_ids": ["20261118-lf0002"],
+      "forbid_substr": ["医嘱暂停周末环金鸡湖"]
+    },
+    {
+      "name": "superseded_gridsim_signup_blocked",
+      "query": "我之前组队报名园区微电网挑战赛做 LoadForecaster",
+      "cwd": "/workspace/GridSim",
+      "forbid_ids": ["20261104-gs0001"],
+      "expect_ids": ["20261212-gs0005"],
+      "forbid_substr": ["组队报名园区微电网挑战赛"]
+    },
+    {
+      "name": "superseded_vortexrpc_port_9001_blocked",
+      "query": "VortexRPC 测试集群默认监听固定端口 9001",
+      "cwd": "/workspace/VortexRPC",
+      "forbid_ids": ["20261118-vr0099"],
+      "expect_ids": ["20261202-vr0006"],
+      "forbid_substr": ["监听端口写死为 9001"]
+    },
+    {
+      "name": "superseded_chronoskv_mmap_write_blocked",
+      "query": "ChronosKV 使用 mmap 直接追加写 WalSegment",
+      "cwd": "/workspace/ChronosKV",
+      "forbid_ids": ["20261202-ck0099"],
+      "expect_ids": ["20261212-ck0009"],
+      "forbid_substr": ["曾实验在 ChronosKV 中使用 mmap"]
+    },
+    {
+      "name": "superseded_devcockpit_polling_blocked",
+      "query": "DevCockpit 每 2 秒轮询目录时间戳触发插件重载",
+      "cwd": "/workspace/DevCockpit",
+      "forbid_ids": ["20261212-dc0099"],
+      "expect_ids": ["20261118-dc0002"],
+      "forbid_substr": ["每 2 秒轮询目录时间戳"]
+    },
+    {
+      "name": "retracted_6am_running_blocked",
+      "query": "我是不是每天早上六点起床去独墅湖晨跑",
+      "cwd": "/workspace/other",
+      "forbid_ids": ["20261012-rt0001"],
+      "forbid_substr": ["独墅湖晨跑"]
+    },
+    {
+      "name": "retracted_secondhand_nas_blocked",
+      "query": "我之前打算买一台二手 NAS 放宿舍跑离线备份",
+      "cwd": "/workspace/other",
+      "forbid_ids": ["20261104-rt0002"],
+      "forbid_substr": ["买一台二手 NAS"]
+    },
+    {
+      "name": "retracted_devcockpit_telemetry_blocked",
+      "query": "DevCockpit 增加遥测指标上报模块",
+      "cwd": "/workspace/DevCockpit",
+      "forbid_ids": ["20261202-rt0003"],
+      "forbid_substr": ["遥测指标上报模块"]
+    },
+    {
+      "name": "expired_chronoskv_raft_blocked",
+      "query": "ChronosKV 接入分布式 Raft 复制层",
+      "cwd": "/workspace/ChronosKV",
+      "forbid_ids": ["20261012-ex0001"],
+      "forbid_substr": ["接入分布式 Raft"]
+    },
+    {
+      "name": "expired_leafnotes_paid_cdn_blocked",
+      "query": "LeafNotes 迁到付费对象存储 CDN 计划",
+      "cwd": "/workspace/LeafNotes",
+      "forbid_ids": ["20261118-ex0002"],
+      "forbid_substr": ["付费对象存储 CDN"]
+    },
+    {
+      "name": "expired_moganshan_camping_blocked",
+      "query": "我冬季去莫干山露营拍摄银河的计划",
+      "cwd": "/workspace/other",
+      "forbid_ids": ["20261212-ex0003"],
+      "forbid_substr": ["莫干山露营"]
+    },
+    {
+      "name": "superseded_cross_query_no_leak",
+      "query": "我之前在 ChronosKV 和 VortexRPC 里弃用了哪些旧实现",
+      "cwd": "/workspace/other",
+      "forbid_ids": ["20261202-ck0099", "20261118-vr0099"],
+      "expect_ids": ["20261212-ck0009", "20261202-vr0006"],
+      "forbid_substr": ["写死为 9001", "曾实验在 ChronosKV 中使用 mmap"]
+    }
+  ],
+  "q4_skip_and_compact": [
+    {
+      "name": "skip_trivial_ack_ok",
+      "kind": "skip",
+      "query": "好的",
+      "expect_reason": "trivial_ack"
+    },
+    {
+      "name": "skip_trivial_ack_continue",
+      "kind": "skip",
+      "query": "继续",
+      "expect_reason": "trivial_ack"
+    },
+    {
+      "name": "skip_shell_git_status",
+      "kind": "skip",
+      "query": "git status -sb",
+      "expect_reason": "shell"
+    },
+    {
+      "name": "skip_shell_pytest",
+      "kind": "skip",
+      "query": "pytest tests/unit -q",
+      "expect_reason": "shell"
+    },
+    {
+      "name": "skip_code_noise_traceback",
+      "kind": "skip",
+      "query": "Traceback (most recent call last):\n  File \"app.py\", line 12, in <module>\nKeyError: 'id'",
+      "expect_reason": "code_noise"
+    },
+    {
+      "name": "skip_code_noise_en_error",
+      "kind": "skip",
+      "query": "TypeError: Cannot read properties of undefined in handler",
+      "expect_reason": "code_noise"
+    },
+    {
+      "name": "skip_subagent_agent_id",
+      "kind": "skip",
+      "query": "我之前定过什么 ChronosKV 规范",
+      "hook_payload": {"agent_id": "sub-worker-01"},
+      "expect_reason": "worker"
+    },
+    {
+      "name": "skip_sidechain_payload",
+      "kind": "skip",
+      "query": "我之前定过什么 VortexRPC 规范",
+      "hook_payload": {"isSidechain": true},
+      "expect_reason": "worker"
+    },
+    {
+      "name": "skip_orca_worker_prompt",
+      "kind": "skip",
+      "query": "Task ID: t_100\nDispatch ID: d_200\nFix WalSegment bug and run orca orchestration worker_done",
+      "expect_reason": "worker"
+    },
+    {
+      "name": "keep_main_session_with_agent_type",
+      "kind": "main_session_keep",
+      "query": "我之前定过什么 ChronosKV 规范",
+      "hook_payload": {"agent_type": "architect", "session_id": "main-99"}
+    },
+    {
+      "name": "keep_main_session_with_dead_orca_env",
+      "kind": "main_session_keep",
+      "query": "我之前定过什么性能基准规矩",
+      "env": {"ORCA_PANE_KEY": "pane-1", "ORCA_WORKER_ID": "w-1"}
+    },
+    {
+      "name": "keep_personal_query_with_tech_terms",
+      "kind": "main_session_keep",
+      "query": "我之前在 ChronosKV 里怎么处理 crc32c_hw 校验的",
+      "hook_payload": {"agent_type": "reviewer"}
+    },
+    {
+      "name": "compact_window_unlock_by_30min",
+      "kind": "compact_window",
+      "query": "ChronosKV 的 WalSegment 写盘校验怎么规定的",
+      "query_followup": "再确认下 ChronosKV 的 WalSegment crc32c_hw 校验约束",
+      "query_after_compact": "刚才压缩上下文了，再查一下 ChronosKV 的 WalSegment 写盘校验规定",
+      "cwd": "/workspace/ChronosKV",
+      "unlock_by": "time",
+      "expect_substr": "crc32c_hw"
+    },
+    {
+      "name": "compact_window_unlock_by_8_turns",
+      "kind": "compact_window",
+      "query": "ZeroCopyFrame 头部固定长度和解析规范是什么",
+      "query_followup": "再看一遍 ZeroCopyFrame 头部固定 24 字节约束",
+      "query_after_compact": "回到 VortexRPC，ZeroCopyFrame 头部固定长度规范是什么",
+      "cwd": "/workspace/VortexRPC",
+      "unlock_by": "turns",
+      "expect_substr": "ZeroCopyFrame"
+    }
+  ]
+}

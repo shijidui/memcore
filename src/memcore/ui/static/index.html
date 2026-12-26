@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>MemCore · 本地记忆看板</title>
+  <link rel="stylesheet" href="/static/styles.css">
+  <script src="/static/app.js" defer></script>
+</head>
+<body>
+<header>
+  <div class="wrap mast">
+    <div class="brand"><svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round">
+      <path d="M3 6q7-1 13 4 6-5 13-4v19q-7-1-13 3-6-4-13-3zM16 10v18M7 11q3 0 6 2M7 16q3 0 6 2M25 11q-3 0-6 2M25 16q-3 0-6 2"/>
+    </svg>MemCore</div>
+    <span class="local">本地记忆看板</span>
+    <span id="idle">连接中…</span>
+    <button type="button" id="exit">退出</button>
+  </div>
+  <div class="wrap tabs" role="tablist" aria-label="记忆看板">
+    <button type="button" role="tab" id="t0" aria-controls="overview" aria-selected="true">总览与健康</button>
+    <button type="button" role="tab" id="t1" aria-controls="search" aria-selected="false" tabindex="-1">检索与解释</button>
+    <button type="button" role="tab" id="t2" aria-controls="timeline" aria-selected="false" tabindex="-1">时间线</button>
+    <button type="button" role="tab" id="t3" aria-controls="profile" aria-selected="false" tabindex="-1">画像与提案</button>
+    <button type="button" role="tab" id="t4" aria-controls="undo" aria-selected="false" tabindex="-1">撤回与恢复</button>
+  </div>
+</header>
+<main class="wrap">
+  <div id="backup" class="banner" role="alert" hidden><span>本地已保存，Git 备份待完成。</span><button id="retry" type="button">重试备份</button></div>
+  <div id="notice" role="status" aria-live="polite"></div>
+  <section id="overview" role="tabpanel" aria-labelledby="t0" tabindex="0">
+    <div class="heading"><h1>记忆库概览</h1><button id="refresh" type="button">刷新状态</button></div>
+    <div class="columns">
+      <article>
+        <h2>健康检查</h2>
+        <div id="counts" class="metrics"></div>
+        <div id="checks"></div>
+      </article>
+      <aside>
+        <h2>当前状态</h2>
+        <div id="health"></div>
+        <div id="policy"></div>
+        <button id="review" type="button" class="primary">查看待审提案</button>
+        <h2>近期进展</h2>
+        <div id="topics"></div>
+        <details><summary>完整工作摘要</summary><pre id="working"></pre></details>
+      </aside>
+    </div>
+  </section>
+  <section id="search" role="tabpanel" aria-labelledby="t1" tabindex="0" hidden>
+    <h1>检索与解释</h1>
+    <form id="query">
+      <label>检索词<input name="query" required placeholder="例如，我上次做了什么决定？"></label>
+      <label>工作目录（可选）<input name="cwd" placeholder="用于项目范围匹配"></label>
+      <label class="small">条数<input type="number" name="top_k" min="1" max="10" value="3" required></label>
+      <button class="primary" type="submit">检索</button>
+    </form>
+    <div id="trace"></div>
+    <div id="hits" aria-live="polite"></div>
+  </section>
+  <section id="timeline" role="tabpanel" aria-labelledby="t2" tabindex="0" hidden>
+    <h1>记忆时间线</h1>
+    <form id="filters">
+      <label>记忆 ID<input name="mem_id"></label><label>实体 ID<input name="entity"></label>
+      <label>关键词<input name="query"></label>
+      <button class="primary" type="submit">查询</button>
+    </form>
+    <p>至少填写一项。多个条件同时生效，按记录日期从新到旧排列。</p>
+    <div id="history" aria-live="polite"></div>
+  </section>
+  <section id="profile" role="tabpanel" aria-labelledby="t3" tabindex="0" hidden>
+    <div class="heading"><h1>画像与提案</h1><button id="reload" type="button">刷新列表</button></div>
+    <div class="columns">
+      <article><h2 id="pending">待审提案</h2><div id="proposals"></div></article>
+      <aside><h2>当前画像</h2><pre id="core"></pre></aside>
+    </div>
+  </section>
+  <section id="undo" role="tabpanel" aria-labelledby="t4" tabindex="0" hidden>
+    <h1>撤回与恢复</h1>
+    <p>先核对影响范围。撤回后该条记忆不再参与检索，相关提案和工作摘要需要单独核对。</p>
+    <form id="preview"><label>记忆 ID<input name="mem_id" required></label><button type="submit">预览影响</button></form>
+    <h2>撤回记录</h2><div id="records"></div>
+  </section>
+</main>
+<dialog aria-labelledby="confirm-title">
+  <form method="dialog">
+    <h2 id="confirm-title"></h2>
+    <div id="confirm-body"></div>
+    <div class="actions">
+      <button type="submit" value="cancel" formnovalidate autofocus>取消</button>
+      <button type="submit" value="confirm" id="accept" class="primary">确认</button>
+    </div>
+  </form>
+</dialog>
+</body>
+</html>

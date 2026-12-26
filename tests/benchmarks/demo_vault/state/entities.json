@@ -1,0 +1,47 @@
+{
+  "schema_version": 1,
+  "entities": [
+    {
+      "entity_id": "ent_chronoskv",
+      "name": "ChronosKV Storage Engine",
+      "aliases": ["ChronosKV", "时序存储引擎", "chronos引擎"],
+      "anchors": ["WalSegment", "CompactionGuard", "bloom_v2", "crc32c_hw"],
+      "workspace_globs": ["*/ChronosKV", "*/chronoskv"]
+    },
+    {
+      "entity_id": "ent_photonmesh",
+      "name": "PhotonMesh Path Tracer",
+      "aliases": ["PhotonMesh", "光线渲染器", "光子网格"],
+      "anchors": ["bvh_builder", "RayPacket8", "PathIntegrator"],
+      "workspace_globs": ["*/PhotonMesh", "*/photonmesh"]
+    },
+    {
+      "entity_id": "ent_vortexrpc",
+      "name": "VortexRPC Network Library",
+      "aliases": ["VortexRPC", "低延迟RPC框架", "漩涡RPC"],
+      "anchors": ["ZeroCopyFrame", "RingTransport", "CodecV3"],
+      "workspace_globs": ["*/VortexRPC", "*/vortexrpc"]
+    },
+    {
+      "entity_id": "ent_leafnotes",
+      "name": "LeafNotes Documentation Site",
+      "aliases": ["LeafNotes", "技术文档站", "leafnotes.dev"],
+      "anchors": ["leafnotes.dev", "DocIndexBuilder"],
+      "workspace_globs": ["*/LeafNotes", "*/leafnotes"]
+    },
+    {
+      "entity_id": "ent_gridsim",
+      "name": "GridSim Microgrid Contest",
+      "aliases": ["GridSim", "微电网仿真赛", "园区微电网挑战赛"],
+      "anchors": ["LoadForecaster", "BatteryDispatch", "InverterSim"],
+      "workspace_globs": ["*/GridSim", "*/gridsim"]
+    },
+    {
+      "entity_id": "ent_devcockpit",
+      "name": "DevCockpit Plugin Workbench",
+      "aliases": ["DevCockpit", "插件工作台", "驾驶舱工作台"],
+      "anchors": ["cockpit-cli", "PluginSandbox", "HookBroker"],
+      "workspace_globs": ["*/DevCockpit", "*/devcockpit"]
+    }
+  ]
+}
