@@ -107,12 +107,21 @@ def verified_hook_hits(paths, conn, hits, *, legacy=False):
         try:
             if path.resolve(strict=True) != path or not path.is_file():
                 continue
+            # Keep lstat-to-lstat and fstat-to-fstat comparisons within the same OS API
+            # (Windows Python 3.12+ can diverge on fstat vs lstat st_ctime_ns/st_ino).
+            before = _stamp(path.lstat())
             with path.open("rb") as stream:
-                before = _stamp(os.fstat(stream.fileno()))
-                chunks = parse_observation_text(
-                    stream.read().decode("utf-8"), f"observations/{path.name}", day,
-                    include_inactive=True, wanted_ids=ids, strict=True)
-                stamps[path] = before
+                fd_before = _stamp(os.fstat(stream.fileno()))
+                raw = stream.read()
+                fd_after = _stamp(os.fstat(stream.fileno()))
+            if (fd_before != fd_after or len(raw) != fd_before[2]
+                    or fd_before[2:4] != before[2:4]
+                    or (os.name != "nt" and fd_before != before)):
+                continue
+            chunks = parse_observation_text(
+                raw.decode("utf-8"), f"observations/{path.name}", day,
+                include_inactive=True, wanted_ids=ids, strict=True)
+            stamps[path] = before
         except (OSError, ValueError, RuntimeError):
             continue
         for chunk in chunks:

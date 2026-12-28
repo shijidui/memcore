@@ -179,38 +179,78 @@ class Source(unittest.TestCase):
         self.check('')
 
     def test_concurrent_replace_or_write_while_reading(self):
-        # The reader holds the old bytes, still inside read(), when the writer finishes.
-        orig = Path.open
-        for method in ('replace','write'):
-            ready,done = threading.Event(),threading.Event()
+        # The reader holds the old bytes while a concurrent writer updates or replaces the file.
+        orig_open, orig_parse = Path.open, obs_parser.parse_observation_text
+        for method in ('replace', 'write'):
+            ready, done = threading.Event(), threading.Event()
+            errors = []
             def writer():
-                assert ready.wait(5)
-                path = self.p.with_suffix('.new') if method=='replace' else self.p
-                path.write_text(HEADER+A.replace('RJ41','RJ44')+B)
-                if method=='replace':
-                    path.replace(self.p)
-                done.set()
-            def intercept(path,*args,**kwargs):
-                stream = orig(path,*args,**kwargs)
-                if path==self.p and args==('rb',):
+                try:
+                    assert ready.wait(5)
+                    path = self.p.with_suffix('.new') if method == 'replace' else self.p
+                    path.write_text(HEADER + A.replace('RJ41', 'RJ440') + B)
+                    if method == 'replace':
+                        path.replace(self.p)
+                except BaseException as exc:
+                    errors.append(exc)
+                finally:
+                    done.set()
+            def wait_writer():
+                ready.set()
+                assert done.wait(5)
+            def intercept_open(path, *args, **kwargs):
+                stream = orig_open(path, *args, **kwargs)
+                if path == self.p and args == ('rb',):
                     read = stream.read
                     def pause():
                         body = read()
-                        ready.set()
-                        assert done.wait(5)
+                        wait_writer()
                         return body
                     stream.read = pause
                 return stream
+            def intercept_parse(text, rel_path, *args, **kwargs):
+                out = orig_parse(text, rel_path, *args, **kwargs)
+                if rel_path.endswith(self.p.name):
+                    wait_writer()
+                return out
             th = threading.Thread(target=writer)
             th.start()
             try:
-                with patch.object(Path,'open',intercept):
+                # Windows denies os.replace() onto an open handle; replace after close before recheck.
+                if os.name == 'nt' and method == 'replace':
+                    ctx = patch.object(obs_parser, 'parse_observation_text', intercept_parse)
+                else:
+                    ctx = patch.object(Path, 'open', intercept_open)
+                with ctx:
                     self.check('c')
             finally:
                 th.join(6)
+            self.assertEqual(errors, [])
             self.assertTrue(done.is_set())
             self.check('bc')
-            self.p.write_text(HEADER+A+B)
+            self.p.write_text(HEADER + A + B)
+
+    def test_windows_fstat_lstat_divergence_keeps_valid_and_catches_change(self):
+        from types import SimpleNamespace
+        orig_fstat, orig_lstat = os.fstat, Path.lstat
+        def win_fstat(fd):
+            st = orig_fstat(fd)
+            return SimpleNamespace(st_dev=0, st_ino=0, st_size=st.st_size,
+                                   st_mtime_ns=st.st_mtime_ns, st_ctime_ns=st.st_ctime_ns - 10_000_000_000)
+        with patch.object(visibility.os, 'name', 'nt'), patch.object(visibility.os, 'fstat', win_fstat):
+            self.check('abc')
+            # A real concurrent replacement between lstat before open and final lstat must still reject.
+            calls = [0]
+            def shifted_lstat(path, *args, **kwargs):
+                st = orig_lstat(path, *args, **kwargs)
+                if path == self.p:
+                    calls[0] += 1
+                    if calls[0] >= 2:
+                        return SimpleNamespace(st_dev=st.st_dev, st_ino=st.st_ino + 1, st_size=st.st_size,
+                                               st_mtime_ns=st.st_mtime_ns, st_ctime_ns=st.st_ctime_ns)
+                return st
+            with patch.object(Path, 'lstat', shifted_lstat):
+                self.check('c')
 
     def test_mock_hybrid_cached_candidates(self):
         self.p.write_text(HEADER+A.replace('active','expired')+B)
