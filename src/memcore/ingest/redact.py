@@ -6,6 +6,7 @@ and hard-strips `#私密` / `别记这轮` user turns together with the immediat
 
 from __future__ import annotations
 
+import json
 import re
 from typing import TYPE_CHECKING
 
@@ -44,7 +45,9 @@ ENV_SECRET_ASSIGN_RE = re.compile(
 
 # HTTP headers (line-anchored & inline curl -H/--header) & URL query tokens
 AUTH_HEADER_RE = re.compile(
-    r"(?im)^(\s*(?:Authorization|Cookie|Set-Cookie|X-Api-Key|X-Auth-Token)\s*:\s*)(.+)$"
+    # Match a physical line start, including bare CR, or the body of a cited turn.
+    r"(?im)(?:^|(?<=\r))((?:\[(?:T|CTX-)\d+ \| [^\]\r\n]*\])?[^\S\r\n]*"
+    r"(?:Authorization|Cookie|Set-Cookie|X-Api-Key|X-Auth-Token)[^\S\r\n]*:\s*)[^\r\n]+"
 )
 CURL_HEADER_RE = re.compile(
     r'(?i)((?:-H|--header)\s+)(["\'])(\s*(?:Authorization|Cookie|Set-Cookie|X-Api-Key|X-Auth-Token)\s*:\s*)([^"\'\r\n]+)(\2)'
@@ -140,6 +143,87 @@ def redact_sensitive_text(text: str) -> str:
     return out
 
 
+def _redact_record(record: dict) -> bool:
+    """Redact a decoded working record only after its field names are checked."""
+    for key, value in record.items():
+        if isinstance(value, str):
+            record[key] = redact_sensitive_text(value)
+        elif key in ("entity_ids", "ent") and isinstance(value, list) and all(isinstance(x, str) for x in value):
+            record[key] = [redact_sensitive_text(x) for x in value]
+        elif key != "pinned" or not isinstance(value, bool):
+            return False
+    return True
+
+
+def _redact_working_prompt(body: dict) -> str | None:
+    """Handle working_verifier.judge without weakening arbitrary JSON key redaction."""
+    old, change, evidence = body["old"], body["change"], body["evidence"]
+    common = {"item_id", "section", "topic", "summary", "entity_ids", "pinned"}
+    if not (isinstance(change, dict) and change.keys() <= common | {"op", "resolution_note"}
+            and (old is None or isinstance(old, dict)
+                 and old.keys() == common | {"status", "created_at", "updated_at"})
+            and isinstance(evidence, list) and all(isinstance(x, str) for x in evidence)):
+        return None
+    if not _redact_record(change) or (old is not None and not _redact_record(old)):
+        return None
+    body["evidence"] = [redact_sensitive_text(x) for x in evidence]
+    return json.dumps(body, ensure_ascii=False, separators=(",", ":"))
+
+
+def _redact_history(text: str) -> str:
+    """Stage 1 includes one JSON line between an optional entity hint and the transcript."""
+    hint, _, rest = text.partition("\n")
+    if not hint.startswith("允许实体ID: "):
+        hint, rest = "", text
+    line, sep, transcript = rest.partition("\n")
+    if not line.startswith("活跃项: "):
+        return redact_sensitive_text(text)
+    try:
+        body = json.loads(line.removeprefix("活跃项: "))
+    except ValueError:
+        return redact_sensitive_text(text)
+    required = {"id", "sec", "topic", "summary"}
+    if not isinstance(body, dict) or body.keys() != {"items"} or not isinstance(body["items"], list):
+        return redact_sensitive_text(text)
+    for row in body["items"]:
+        if not isinstance(row, dict) or not required <= row.keys() <= required | {"ent", "pinned"}:
+            return redact_sensitive_text(text)
+        if not _redact_record(row):
+            return redact_sensitive_text(text)
+    prefix = redact_sensitive_text(hint) + "\n" if hint else ""
+    history = json.dumps(body, ensure_ascii=False, separators=(",", ":"))
+    return prefix + "活跃项: " + history + sep + redact_sensitive_text(transcript)
+
+
+def redact_prompt_content(text: str) -> str:
+    """Redact known JSON fields before escaping quotes and line breaks for transport."""
+    if text.startswith(("活跃项: ", "允许实体ID: ")):
+        return _redact_history(text)
+    if not text.lstrip().startswith("{"):
+        return redact_sensitive_text(text)
+    try:
+        body = json.loads(text)
+    except ValueError:
+        return redact_sensitive_text(text)
+    if body.keys() == {"old", "change", "evidence"}:
+        return _redact_working_prompt(body) or redact_sensitive_text(text)
+    # Keep the normal secret-key rules for arbitrary JSON outside this schema.
+    if not (body.keys() == {"window", "evidence", "candidate"}
+            and isinstance(body["window"], list) and all(isinstance(x, str) for x in body["window"])
+            and isinstance(body["candidate"], dict)
+            and body["candidate"].keys() == {"memory_type", "title", "fact"}
+            and isinstance(body["evidence"], list)
+            and all(isinstance(e, dict) and e.keys() == {"role", "turn"} for e in body["evidence"])):
+        return redact_sensitive_text(text)
+    for record in [body["candidate"], *body["evidence"]]:
+        for key, value in record.items():
+            if not isinstance(value, str):
+                return redact_sensitive_text(text)
+            record[key] = redact_sensitive_text(value)
+    body["window"] = [redact_sensitive_text(x) for x in body["window"]]
+    return json.dumps(body, ensure_ascii=False, separators=(",", ":"))
+
+
 def filter_and_redact_turns(turns: list[Turn]) -> tuple[list[Turn], int]:
     """Strip `#私密` / `别记这轮` user turns & all following non-user turns until next user turn.
 
@@ -152,8 +236,8 @@ def filter_and_redact_turns(turns: list[Turn]) -> tuple[list[Turn], int]:
     skipping_private_turn = False
 
     for t in turns:
-        role_low = (t.role or "").strip().lower()
-        if role_low == "user":
+        is_user = (t.role or "").strip().lower() in ("user", "boss")
+        if is_user:
             if not privacy_policy(t.text or "").remember:
                 skipped += 1
                 skipping_private_turn = True
@@ -166,7 +250,7 @@ def filter_and_redact_turns(turns: list[Turn]) -> tuple[list[Turn], int]:
             Turn(
                 line_no=t.line_no,
                 ts=t.ts,
-                role=t.role,
+                role="user" if is_user else t.role,
                 text=redact_sensitive_text(t.text),
             )
         )

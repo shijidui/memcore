@@ -32,9 +32,17 @@ def main(argv: list[str] | None = None) -> int:
         from memcore.ui.server import main as ui_main
 
         return ui_main(raw_argv[1:])
-    if raw_argv and raw_argv[0] in ("init", "onboard", "import"):
+    if raw_argv and raw_argv[0] in ("init", "onboard", "import", "setup"):
         from importlib import import_module
         return import_module(f"memcore.onboarding.{raw_argv[0]}_cmd").main(raw_argv[1:])
+    if raw_argv and raw_argv[0] == "remember":
+        from memcore.ops.cli_memory import remember_main
+
+        return remember_main(raw_argv[1:])
+    if raw_argv and raw_argv[0] == "search":
+        from memcore.ops.cli_memory import search_main
+
+        return search_main(raw_argv[1:])
     if raw_argv and raw_argv[0] in ("nightly", "profile"):
         if raw_argv[0] == "nightly":
             from memcore.ops.nightly import main as nightly_main
@@ -53,7 +61,10 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="memcore", description="MemCore V4 personal memory kernel CLI")
     sub = parser.add_subparsers(dest="command", required=True)
 
+    sub.add_parser("setup", help="Guided local-first setup (init vault + optional memory & client onboarding)")
     sub.add_parser("init", help="Initialize a private vault with optional capabilities off by default")
+    sub.add_parser("remember", help="Save a manual memory directly to Markdown and index it immediately")
+    sub.add_parser("search", help="Search your local memory vault (explicit mode by default)")
     sub.add_parser("onboard", help="Connect client hooks and prepare scheduler templates")
     sub.add_parser("import", help="Preview or apply a one-time history import")
 
@@ -81,6 +92,7 @@ def main(argv: list[str] | None = None) -> int:
     p_daemon.add_argument("--reranker-intra-threads", type=int, default=None)
 
     p_exp = sub.add_parser("explain", help="Explain Layer 0..5 retrieval decision for a query")
+    p_exp.add_argument("--mode", choices=("hook", "explicit"), default="hook")
     p_exp.add_argument("query", help="Query string to explain")
     p_exp.add_argument("--cwd", default="", help="Simulated workspace directory")
     p_exp.add_argument("--vault", default="")
@@ -104,7 +116,7 @@ def main(argv: list[str] | None = None) -> int:
     p_bench.add_argument("--warmup", type=int, default=4)
     p_bench.add_argument("--wall-samples", type=int, default=24)
 
-    p_mig = sub.add_parser("migrate-db", help="Idempotently split legacy memory.sqlite into dual DBs")
+    p_mig = sub.add_parser("migrate-db", help="Split legacy memory.sqlite once, preserve existing dual DBs and check sources with doctor")
     p_mig.add_argument("--vault", default="")
 
     p_rec = sub.add_parser("reconcile", help="Reconcile ssot.rev vs index.sqlite crash state")
@@ -171,6 +183,7 @@ def main(argv: list[str] | None = None) -> int:
         from memcore.retrieval.explain import run_explain
 
         out = run_explain(
+            mode=args.mode,
             query=args.query,
             cwd=args.cwd,
             vault_dir=args.vault or None,
@@ -210,8 +223,22 @@ def main(argv: list[str] | None = None) -> int:
         from memcore.storage.locks import VaultWriteLock
 
         paths = VaultPaths.from_dir(args.vault or None)
-        with VaultWriteLock(paths.write_lock_file, timeout=5.0):
-            res = migrate_legacy_single_db(paths.root)
+        import sqlite3
+        from memcore.storage.migration_guard import UnsafeSplit
+
+        try:
+            if paths.index_dir.resolve() != paths.index_dir:
+                raise UnsafeSplit("linked index directory")
+            with VaultWriteLock(paths.write_lock_file, timeout=5.0):
+                res = migrate_legacy_single_db(paths.root)
+        except (OSError, sqlite3.Error, ValueError, RuntimeError, TypeError, OverflowError) as exc:
+            reason = str(exc) if isinstance(exc, UnsafeSplit) else type(exc).__name__
+            print(json.dumps(dict(error=reason, action="blocked",
+                                  next="Stop writers, back up all files and verify or recover the pair "
+                                       "and revisions before retrying. Do not force sync.")))
+            return 1
+        res["next"] = ('Sources unchecked. Set V to this vault and run memcore doctor --vault "$V" --no-daemon. '
+                       'Keep legacy backup. Verify Markdown before sync, which can delete cache-only rows.')
         print(json.dumps(res, ensure_ascii=False))
         return 0
 

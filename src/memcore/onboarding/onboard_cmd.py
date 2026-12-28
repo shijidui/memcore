@@ -109,4 +109,4 @@ def main(argv=None):
     p.add_argument("--platform", choices=("auto", "macos", "linux", "windows"), default="auto")
     p.add_argument("--verify", action="store_true")
     p.add_argument("--verify-recall", action="store_true")
-    return execute(p.parse_args(argv), onboard)
+    return execute(p.parse_args(argv), onboard, command="onboard")

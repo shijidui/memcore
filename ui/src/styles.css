@@ -1,0 +1,1840 @@
+@import "tailwindcss";
+
+:root {
+  color-scheme: light dark;
+  accent-color: var(--accent);
+  --in-oklab: ;
+
+  /* Curated local typography stacks (zero external font requests, strict CSP safe) */
+  --font-editorial: "New York", "Iowan Old Style", "Palatino Linotype", "Songti SC", "STSong", "Noto Serif CJK SC", "Source Han Serif SC", Georgia, serif;
+  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", system-ui, sans-serif;
+  --font-mono: "SF Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+  /* Porcelain Celadon & Mist-Stone (Light) — sculpted gallery atmosphere + luminous crystal optics */
+  --bg: #e7eeea;
+  --bg-atmosphere: radial-gradient(ellipse 88% 54% var(--in-oklab) at 50% -6%, rgba(27, 102, 86, 0.08), transparent 68%);
+  --bg-card: #ffffff;
+  --bg-card-hover: #ffffff;
+  --bg-glass: rgba(255, 255, 255, 0.72);
+  --bg-glass-strong: rgba(255, 255, 255, 0.86);
+  --bg-subtle: #dce6e1;
+  --bg-elevated: #ffffff;
+
+  --fg: #101714;
+  --fg-secondary: #34413c;
+  --fg-muted: #50605a;
+
+  --border: rgba(16, 28, 24, 0.095);
+  --border-strong: rgba(16, 28, 24, 0.165);
+  --border-glass: rgba(255, 255, 255, 0.65);
+  --inner-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.94);
+  --specular-color: rgba(27, 102, 86, 0.09);
+
+  /* Sculpted Observatory Lightwell (Light: Celadon Mist-Stone) */
+  --stage-outer: #b6c8c0;
+  --stage-mid: #cfe0d8;
+  --stage-core: #f2f7f5;
+  --stage-cone: rgba(255, 255, 255, 0.72);
+  --stage-floor-ink: rgba(14, 34, 28, 0.90);
+  --stage-shadow: rgba(12, 32, 26, 0.28);
+
+  /* Optical Crystal Glass Plate Tokens (Light: Frosted Alabaster Prism) */
+  --glass-plate-bg: linear-gradient(155deg var(--in-oklab), rgba(255, 255, 255, 0.86) 0%, rgba(246, 251, 249, 0.70) 54%, rgba(236, 245, 241, 0.62) 100%);
+  --glass-plate-flank-bg: linear-gradient(155deg var(--in-oklab), rgba(244, 250, 247, 0.78) 0%, rgba(230, 240, 236, 0.64) 100%);
+  --grid-card-bg: linear-gradient(155deg var(--in-oklab), rgba(255, 255, 255, 0.93) 0%, rgba(246, 251, 249, 0.88) 58%, rgba(239, 246, 243, 0.85) 100%);
+  --pill-surface: rgba(255, 255, 255, 0.80);
+  --glass-rim-top: rgba(255, 255, 255, 0.99);
+  --glass-rim-side: rgba(255, 255, 255, 0.80);
+  --glass-rim-bottom: rgba(16, 34, 28, 0.16);
+  --glass-border: rgba(255, 255, 255, 0.78);
+  --glass-outer-stroke: rgba(16, 34, 28, 0.15);
+  --glass-hairline: rgba(16, 34, 28, 0.095);
+  --glass-tag-bg: rgba(16, 34, 28, 0.06);
+  --glass-sheen: rgba(255, 255, 255, 0.66);
+  --glass-veil: #bfcfc8;
+
+  /* Restrained Mineral Prism Palette (Light) */
+  --prism-jade: #1b6656;
+  --prism-amber: #9c611e;
+  --prism-ochre: #944f34;
+  --prism-indigo: #275a7d;
+  --prism-sage: #2d6b57;
+  --prism-slate: #455a55;
+  --orb-jade: rgba(27, 118, 98, 0.30);
+  --orb-amber: rgba(186, 126, 52, 0.27);
+  --orb-ochre: rgba(176, 98, 68, 0.26);
+  --orb-indigo: rgba(52, 114, 156, 0.28);
+  --orb-sage: rgba(56, 128, 102, 0.27);
+  --orb-slate: rgba(82, 108, 102, 0.23);
+
+  --accent: #1b6656;
+  --accent-hover: #145245;
+  --accent-fg: #f7faf9;
+  --accent-soft: rgba(27, 102, 86, 0.10);
+  --accent-border: rgba(27, 102, 86, 0.28);
+  --accent-glow: rgba(27, 102, 86, 0.22);
+
+  --ok: #1a6b49;
+  --ok-soft: rgba(26, 107, 73, 0.11);
+  --warn: #9a5a12;
+  --warn-soft: rgba(154, 90, 18, 0.11);
+  --danger: #b4283b;
+  --danger-soft: rgba(180, 40, 59, 0.10);
+
+  --shadow-card: 0 1px 2px rgba(14, 30, 24, 0.04), 0 8px 22px rgba(14, 30, 24, 0.065), 0 18px 42px rgba(14, 30, 24, 0.04);
+  --shadow-card-hover: 0 2px 6px rgba(14, 30, 24, 0.06), 0 16px 36px rgba(14, 30, 24, 0.10), 0 32px 64px rgba(14, 30, 24, 0.07);
+  --shadow-plate-hero: 0 2px 6px rgba(14, 30, 24, 0.07), 0 18px 44px rgba(14, 30, 24, 0.14), 0 38px 82px rgba(14, 30, 24, 0.11);
+  --shadow-capsule: 0 2px 8px rgba(14, 30, 24, 0.06), 0 12px 32px rgba(14, 30, 24, 0.085), inset 0 1px 0 rgba(255, 255, 255, 0.92);
+  --shadow-command: 0 2px 10px rgba(14, 30, 24, 0.06), 0 18px 46px rgba(14, 30, 24, 0.10), inset 0 1px 0 rgba(255, 255, 255, 0.94);
+  --shadow-float: 0 14px 40px rgba(14, 30, 24, 0.13), 0 2px 8px rgba(14, 30, 24, 0.06);
+  --shadow-dialog: 0 6px 18px rgba(14, 30, 24, 0.09), 0 28px 70px rgba(14, 30, 24, 0.17), 0 48px 104px rgba(14, 30, 24, 0.12);
+
+  /* Physics-informed motion tokens */
+  --ease-editorial: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+  --ease-spring-snappy: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-spring-stage: cubic-bezier(0.22, 1, 0.36, 1);
+  --dur-fast: 150ms;
+  --dur-base: 260ms;
+  --dur-stage: 420ms;
+}
+
+@supports (background: linear-gradient(in oklab, white, black)) {
+  :root {
+    --in-oklab: in oklab;
+  }
+}
+
+@supports (transition-timing-function: linear(0, 1)) {
+  :root {
+    --ease-spring-snappy: linear(
+      0, 0.015, 0.058 2.4%, 0.21 5.6%, 0.72 15.2%, 0.935 22.5%,
+      1.012 31%, 1.028 38.5%, 1.015 49%, 1.003 63%, 0.999 80%, 1
+    );
+    --ease-spring-stage: linear(
+      0, 0.009, 0.036 2.5%, 0.142 5.8%, 0.54 14.5%, 0.835 23.5%,
+      0.968 33%, 1.012 43%, 1.015 52%, 1.005 66%, 1.001 82%, 1
+    );
+  }
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0b0a09;
+    --bg-atmosphere: radial-gradient(ellipse 85% 56% var(--in-oklab) at 50% -6%, rgba(227, 147, 75, 0.09), transparent 66%);
+    --bg-card: #141210;
+    --bg-card-hover: #191613;
+    --bg-glass: rgba(18, 16, 14, 0.74);
+    --bg-glass-strong: rgba(23, 20, 18, 0.88);
+    --bg-subtle: #1d1a17;
+    --bg-elevated: #171412;
+
+    --fg: #f3eee6;
+    --fg-secondary: #c4bbb0;
+    --fg-muted: #9a9084;
+
+    --border: rgba(243, 238, 230, 0.09);
+    --border-strong: rgba(243, 238, 230, 0.175);
+    --border-glass: rgba(243, 238, 230, 0.13);
+    --inner-highlight: inset 0 1px 0 rgba(243, 238, 230, 0.07);
+    --specular-color: rgba(227, 147, 75, 0.15);
+
+    /* Sculpted Observatory Lightwell (Dark: Preserved Obsidian Atelier) */
+    --stage-outer: #070605;
+    --stage-mid: #0d0b0a;
+    --stage-core: #1d1915;
+    --stage-cone: rgba(243, 232, 214, 0.075);
+    --stage-floor-ink: rgba(243, 238, 230, 0.85);
+    --stage-shadow: rgba(0, 0, 0, 0.76);
+
+    /* Optical Smoked Crystal Glass Plate Tokens (Dark) */
+    --glass-plate-bg: linear-gradient(155deg var(--in-oklab), rgba(40, 35, 31, 0.78) 0%, rgba(22, 19, 17, 0.67) 54%, rgba(15, 13, 11, 0.62) 100%);
+    --glass-plate-flank-bg: linear-gradient(155deg var(--in-oklab), rgba(29, 25, 22, 0.74) 0%, rgba(17, 15, 13, 0.64) 100%);
+    --grid-card-bg: linear-gradient(155deg var(--in-oklab), rgba(34, 30, 26, 0.92) 0%, rgba(22, 19, 17, 0.88) 58%, rgba(16, 14, 12, 0.86) 100%);
+    --pill-surface: rgba(22, 19, 17, 0.84);
+    --glass-rim-top: rgba(255, 248, 236, 0.28);
+    --glass-rim-side: rgba(255, 248, 236, 0.13);
+    --glass-rim-bottom: rgba(0, 0, 0, 0.60);
+    --glass-border: rgba(255, 248, 236, 0.18);
+    --glass-outer-stroke: rgba(0, 0, 0, 0.56);
+    --glass-hairline: rgba(243, 238, 230, 0.105);
+    --glass-tag-bg: rgba(243, 238, 230, 0.08);
+    --glass-sheen: rgba(255, 244, 224, 0.18);
+    --glass-veil: #0a0908;
+
+    --prism-jade: #4fc3a1;
+    --prism-amber: #e3934b;
+    --prism-ochre: #e08d67;
+    --prism-indigo: #6cb0dc;
+    --prism-sage: #78c2a4;
+    --prism-slate: #bfb5a8;
+    --orb-jade: rgba(79, 195, 161, 0.21);
+    --orb-amber: rgba(227, 147, 75, 0.23);
+    --orb-ochre: rgba(224, 141, 103, 0.21);
+    --orb-indigo: rgba(108, 176, 220, 0.21);
+    --orb-sage: rgba(120, 194, 164, 0.20);
+    --orb-slate: rgba(191, 181, 168, 0.16);
+
+    --accent: #e3934b;
+    --accent-hover: #eea562;
+    --accent-fg: #14100c;
+    --accent-soft: rgba(227, 147, 75, 0.145);
+    --accent-border: rgba(227, 147, 75, 0.30);
+    --accent-glow: rgba(227, 147, 75, 0.24);
+
+    --ok: #56c68c;
+    --ok-soft: rgba(86, 198, 140, 0.13);
+    --warn: #e6a84c;
+    --warn-soft: rgba(230, 168, 76, 0.14);
+    --danger: #ec6d7d;
+    --danger-soft: rgba(236, 109, 125, 0.15);
+
+    --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.42), 0 8px 24px rgba(0, 0, 0, 0.28), inset 0 1px 0 rgba(243, 238, 230, 0.045);
+    --shadow-card-hover: 0 2px 6px rgba(0, 0, 0, 0.52), 0 16px 38px rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(243, 238, 230, 0.085);
+    --shadow-plate-hero: 0 4px 12px rgba(0, 0, 0, 0.55), 0 24px 60px rgba(0, 0, 0, 0.62), 0 46px 96px rgba(0, 0, 0, 0.48);
+    --shadow-capsule: 0 4px 12px rgba(0, 0, 0, 0.45), 0 16px 40px rgba(0, 0, 0, 0.38), inset 0 1px 0 rgba(243, 238, 230, 0.09);
+    --shadow-command: 0 4px 14px rgba(0, 0, 0, 0.48), 0 22px 54px rgba(0, 0, 0, 0.50), inset 0 1px 0 rgba(243, 238, 230, 0.095);
+    --shadow-float: 0 16px 42px rgba(0, 0, 0, 0.62), 0 2px 10px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(243, 238, 230, 0.075);
+    --shadow-dialog: 0 8px 24px rgba(0, 0, 0, 0.58), 0 32px 80px rgba(0, 0, 0, 0.72), inset 0 1px 0 rgba(243, 238, 230, 0.08);
+  }
+}
+
+:root:has(> head > meta[name="color-scheme"][content="dark"]) {
+  color-scheme: dark;
+  --bg: #0b0a09;
+  --bg-atmosphere: radial-gradient(ellipse 85% 56% var(--in-oklab) at 50% -6%, rgba(227, 147, 75, 0.09), transparent 66%);
+  --bg-card: #141210;
+  --bg-card-hover: #191613;
+  --bg-glass: rgba(18, 16, 14, 0.74);
+  --bg-glass-strong: rgba(23, 20, 18, 0.88);
+  --bg-subtle: #1d1a17;
+  --bg-elevated: #171412;
+  --fg: #f3eee6;
+  --fg-secondary: #c4bbb0;
+  --fg-muted: #9a9084;
+  --border: rgba(243, 238, 230, 0.09);
+  --border-strong: rgba(243, 238, 230, 0.175);
+  --border-glass: rgba(243, 238, 230, 0.13);
+  --inner-highlight: inset 0 1px 0 rgba(243, 238, 230, 0.07);
+  --specular-color: rgba(227, 147, 75, 0.15);
+  --stage-outer: #070605;
+  --stage-mid: #0d0b0a;
+  --stage-core: #1d1915;
+  --stage-cone: rgba(243, 232, 214, 0.075);
+  --stage-floor-ink: rgba(243, 238, 230, 0.85);
+  --stage-shadow: rgba(0, 0, 0, 0.76);
+  --glass-plate-bg: linear-gradient(155deg var(--in-oklab), rgba(40, 35, 31, 0.78) 0%, rgba(22, 19, 17, 0.67) 54%, rgba(15, 13, 11, 0.62) 100%);
+  --glass-plate-flank-bg: linear-gradient(155deg var(--in-oklab), rgba(29, 25, 22, 0.74) 0%, rgba(17, 15, 13, 0.64) 100%);
+  --grid-card-bg: linear-gradient(155deg var(--in-oklab), rgba(34, 30, 26, 0.92) 0%, rgba(22, 19, 17, 0.88) 58%, rgba(16, 14, 12, 0.86) 100%);
+  --pill-surface: rgba(22, 19, 17, 0.84);
+  --glass-rim-top: rgba(255, 248, 236, 0.28);
+  --glass-rim-side: rgba(255, 248, 236, 0.13);
+  --glass-rim-bottom: rgba(0, 0, 0, 0.60);
+  --glass-border: rgba(255, 248, 236, 0.18);
+  --glass-outer-stroke: rgba(0, 0, 0, 0.56);
+  --glass-hairline: rgba(243, 238, 230, 0.105);
+  --glass-tag-bg: rgba(243, 238, 230, 0.08);
+  --glass-sheen: rgba(255, 244, 224, 0.18);
+  --glass-veil: #0a0908;
+  --prism-jade: #4fc3a1;
+  --prism-amber: #e3934b;
+  --prism-ochre: #e08d67;
+  --prism-indigo: #6cb0dc;
+  --prism-sage: #78c2a4;
+  --prism-slate: #bfb5a8;
+  --orb-jade: rgba(79, 195, 161, 0.21);
+  --orb-amber: rgba(227, 147, 75, 0.23);
+  --orb-ochre: rgba(224, 141, 103, 0.21);
+  --orb-indigo: rgba(108, 176, 220, 0.21);
+  --orb-sage: rgba(120, 194, 164, 0.20);
+  --orb-slate: rgba(191, 181, 168, 0.16);
+  --accent: #e3934b;
+  --accent-hover: #eea562;
+  --accent-fg: #14100c;
+  --accent-soft: rgba(227, 147, 75, 0.145);
+  --accent-border: rgba(227, 147, 75, 0.30);
+  --accent-glow: rgba(227, 147, 75, 0.24);
+  --ok: #56c68c;
+  --ok-soft: rgba(86, 198, 140, 0.13);
+  --warn: #e6a84c;
+  --warn-soft: rgba(230, 168, 76, 0.14);
+  --danger: #ec6d7d;
+  --danger-soft: rgba(236, 109, 125, 0.15);
+  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.42), 0 8px 24px rgba(0, 0, 0, 0.28), inset 0 1px 0 rgba(243, 238, 230, 0.045);
+  --shadow-card-hover: 0 2px 6px rgba(0, 0, 0, 0.52), 0 16px 38px rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(243, 238, 230, 0.085);
+  --shadow-plate-hero: 0 4px 12px rgba(0, 0, 0, 0.55), 0 24px 60px rgba(0, 0, 0, 0.62), 0 46px 96px rgba(0, 0, 0, 0.48);
+  --shadow-capsule: 0 4px 12px rgba(0, 0, 0, 0.45), 0 16px 40px rgba(0, 0, 0, 0.38), inset 0 1px 0 rgba(243, 238, 230, 0.09);
+  --shadow-command: 0 4px 14px rgba(0, 0, 0, 0.48), 0 22px 54px rgba(0, 0, 0, 0.50), inset 0 1px 0 rgba(243, 238, 230, 0.095);
+  --shadow-float: 0 16px 42px rgba(0, 0, 0, 0.62), 0 2px 10px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(243, 238, 230, 0.075);
+  --shadow-dialog: 0 8px 24px rgba(0, 0, 0, 0.58), 0 32px 80px rgba(0, 0, 0, 0.72), inset 0 1px 0 rgba(243, 238, 230, 0.08);
+}
+
+:root:has(> head > meta[name="color-scheme"][content="light"]) {
+  color-scheme: light;
+  --bg: #e7eeea;
+  --bg-atmosphere: radial-gradient(ellipse 88% 54% var(--in-oklab) at 50% -6%, rgba(27, 102, 86, 0.08), transparent 68%);
+  --bg-card: #ffffff;
+  --bg-card-hover: #ffffff;
+  --bg-glass: rgba(255, 255, 255, 0.72);
+  --bg-glass-strong: rgba(255, 255, 255, 0.86);
+  --bg-subtle: #dce6e1;
+  --bg-elevated: #ffffff;
+  --fg: #101714;
+  --fg-secondary: #34413c;
+  --fg-muted: #50605a;
+  --border: rgba(16, 28, 24, 0.095);
+  --border-strong: rgba(16, 28, 24, 0.165);
+  --border-glass: rgba(255, 255, 255, 0.65);
+  --inner-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.94);
+  --specular-color: rgba(27, 102, 86, 0.09);
+  --stage-outer: #b6c8c0;
+  --stage-mid: #cfe0d8;
+  --stage-core: #f2f7f5;
+  --stage-cone: rgba(255, 255, 255, 0.72);
+  --stage-floor-ink: rgba(14, 34, 28, 0.90);
+  --stage-shadow: rgba(12, 32, 26, 0.28);
+  --glass-plate-bg: linear-gradient(155deg var(--in-oklab), rgba(255, 255, 255, 0.86) 0%, rgba(246, 251, 249, 0.70) 54%, rgba(236, 245, 241, 0.62) 100%);
+  --glass-plate-flank-bg: linear-gradient(155deg var(--in-oklab), rgba(244, 250, 247, 0.78) 0%, rgba(230, 240, 236, 0.64) 100%);
+  --grid-card-bg: linear-gradient(155deg var(--in-oklab), rgba(255, 255, 255, 0.93) 0%, rgba(246, 251, 249, 0.88) 58%, rgba(239, 246, 243, 0.85) 100%);
+  --pill-surface: rgba(255, 255, 255, 0.80);
+  --glass-rim-top: rgba(255, 255, 255, 0.99);
+  --glass-rim-side: rgba(255, 255, 255, 0.80);
+  --glass-rim-bottom: rgba(16, 34, 28, 0.16);
+  --glass-border: rgba(255, 255, 255, 0.78);
+  --glass-outer-stroke: rgba(16, 34, 28, 0.15);
+  --glass-hairline: rgba(16, 34, 28, 0.095);
+  --glass-tag-bg: rgba(16, 34, 28, 0.06);
+  --glass-sheen: rgba(255, 255, 255, 0.66);
+  --glass-veil: #bfcfc8;
+  --prism-jade: #1b6656;
+  --prism-amber: #9c611e;
+  --prism-ochre: #944f34;
+  --prism-indigo: #275a7d;
+  --prism-sage: #2d6b57;
+  --prism-slate: #455a55;
+  --orb-jade: rgba(27, 118, 98, 0.30);
+  --orb-amber: rgba(186, 126, 52, 0.27);
+  --orb-ochre: rgba(176, 98, 68, 0.26);
+  --orb-indigo: rgba(52, 114, 156, 0.28);
+  --orb-sage: rgba(56, 128, 102, 0.27);
+  --orb-slate: rgba(82, 108, 102, 0.23);
+  --accent: #1b6656;
+  --accent-hover: #145245;
+  --accent-fg: #f7faf9;
+  --accent-soft: rgba(27, 102, 86, 0.10);
+  --accent-border: rgba(27, 102, 86, 0.28);
+  --accent-glow: rgba(27, 102, 86, 0.22);
+  --ok: #1a6b49;
+  --ok-soft: rgba(26, 107, 73, 0.11);
+  --warn: #9a5a12;
+  --warn-soft: rgba(154, 90, 18, 0.11);
+  --danger: #b4283b;
+  --danger-soft: rgba(180, 40, 59, 0.10);
+  --shadow-card: 0 1px 2px rgba(14, 30, 24, 0.04), 0 8px 22px rgba(14, 30, 24, 0.065), 0 18px 42px rgba(14, 30, 24, 0.04);
+  --shadow-card-hover: 0 2px 6px rgba(14, 30, 24, 0.06), 0 16px 36px rgba(14, 30, 24, 0.10), 0 32px 64px rgba(14, 30, 24, 0.07);
+  --shadow-plate-hero: 0 2px 6px rgba(14, 30, 24, 0.07), 0 18px 44px rgba(14, 30, 24, 0.14), 0 38px 82px rgba(14, 30, 24, 0.11);
+  --shadow-capsule: 0 2px 8px rgba(14, 30, 24, 0.06), 0 12px 32px rgba(14, 30, 24, 0.085), inset 0 1px 0 rgba(255, 255, 255, 0.92);
+  --shadow-command: 0 2px 10px rgba(14, 30, 24, 0.06), 0 18px 46px rgba(14, 30, 24, 0.10), inset 0 1px 0 rgba(255, 255, 255, 0.94);
+  --shadow-float: 0 14px 40px rgba(14, 30, 24, 0.13), 0 2px 8px rgba(14, 30, 24, 0.06);
+  --shadow-dialog: 0 6px 18px rgba(14, 30, 24, 0.09), 0 28px 70px rgba(14, 30, 24, 0.17), 0 48px 104px rgba(14, 30, 24, 0.12);
+}
+
+html {
+  scroll-behavior: smooth;
+  scroll-padding-top: 76px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+}
+
+body {
+  margin: 0;
+  background-color: var(--bg);
+  background-image: var(--bg-atmosphere);
+  background-attachment: fixed;
+  color: var(--fg);
+  font-family: var(--font-sans);
+  font-size: 14px;
+  line-height: 1.65;
+  font-kerning: normal;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  transition: background-color var(--dur-base) var(--ease-editorial), color var(--dur-base) var(--ease-editorial);
+}
+
+/* Mineral tone bindings for stages, glass plates, and quick-index pills */
+[data-tone="jade"] {
+  --card-prism: var(--prism-jade);
+  --stage-prism: var(--prism-jade);
+  --stage-orb: var(--orb-jade);
+}
+
+[data-tone="amber"] {
+  --card-prism: var(--prism-amber);
+  --stage-prism: var(--prism-amber);
+  --stage-orb: var(--orb-amber);
+}
+
+[data-tone="ochre"] {
+  --card-prism: var(--prism-ochre);
+  --stage-prism: var(--prism-ochre);
+  --stage-orb: var(--orb-ochre);
+}
+
+[data-tone="indigo"] {
+  --card-prism: var(--prism-indigo);
+  --stage-prism: var(--prism-indigo);
+  --stage-orb: var(--orb-indigo);
+}
+
+[data-tone="sage"] {
+  --card-prism: var(--prism-sage);
+  --stage-prism: var(--prism-sage);
+  --stage-orb: var(--orb-sage);
+}
+
+[data-tone="slate"] {
+  --card-prism: var(--prism-slate);
+  --stage-prism: var(--prism-slate);
+  --stage-orb: var(--orb-slate);
+}
+
+@keyframes mc-fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes mc-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes mc-toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes mc-pulse-ring {
+  0% {
+    transform: scale(0.95);
+    opacity: 0.7;
+  }
+  70% {
+    transform: scale(2.1);
+    opacity: 0;
+  }
+  100% {
+    transform: scale(2.1);
+    opacity: 0;
+  }
+}
+
+@keyframes mc-cue-float {
+  0%, 100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(3px);
+  }
+}
+
+/* Native View Transitions — shared-element card morphing */
+::view-transition-group(mc-reading-card) {
+  animation-duration: var(--dur-stage);
+  animation-timing-function: var(--ease-spring-stage);
+}
+
+::view-transition-old(mc-reading-card),
+::view-transition-new(mc-reading-card) {
+  height: 100%;
+  overflow: clip;
+  border-radius: 26px;
+}
+
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 240ms;
+  animation-timing-function: var(--ease-editorial);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none !important;
+  }
+}
+
+@layer components {
+  /* Editorial typography primitives */
+  .mc-serif {
+    font-family: var(--font-editorial);
+    font-feature-settings: "kern" 1, "liga" 1;
+  }
+
+  .mc-editorial-hero {
+    font-family: var(--font-editorial);
+    font-weight: 500;
+    letter-spacing: -0.03em;
+    line-height: 1.12;
+    color: var(--fg);
+    text-wrap: balance;
+  }
+
+  .mc-balance {
+    text-wrap: balance;
+  }
+
+  .mc-inline-code {
+    font-family: var(--font-mono);
+    font-size: 0.88em;
+    padding: 1px 6px;
+    border-radius: 6px;
+    background: var(--bg-subtle);
+    border: 1px solid var(--border);
+    color: var(--fg);
+  }
+
+  .mc-eyebrow {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--fg-muted);
+  }
+
+  .mc-numeral {
+    font-family: var(--font-editorial);
+    font-style: italic;
+    font-weight: 400;
+    line-height: 1;
+    color: var(--fg-muted);
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* Floating Top Bar — transparent background lets the full-bleed observatory lightwell flow seamlessly underneath */
+  .mc-topbar {
+    position: sticky;
+    top: 0;
+    z-index: 30;
+    padding: 12px 20px;
+    pointer-events: none;
+    background: transparent;
+  }
+
+  .mc-topbar-inner {
+    pointer-events: auto;
+    max-width: 1220px;
+    margin: 0 auto;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+
+  .mc-glass-capsule {
+    background: var(--bg-glass);
+    backdrop-filter: blur(24px) saturate(160%);
+    -webkit-backdrop-filter: blur(24px) saturate(160%);
+    border: 1px solid var(--border-glass);
+    box-shadow: var(--shadow-capsule);
+    border-radius: 999px;
+  }
+
+  .mc-glass-panel {
+    background: var(--bg-glass-strong);
+    backdrop-filter: blur(24px) saturate(165%);
+    -webkit-backdrop-filter: blur(24px) saturate(165%);
+    border: 1px solid var(--border-glass);
+    border-radius: 20px;
+    box-shadow: var(--shadow-card);
+  }
+
+  .mc-nav-track {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    padding: 4px;
+    gap: 2px;
+  }
+
+  .mc-nav-slider {
+    position: absolute;
+    top: 4px;
+    bottom: 4px;
+    left: 0;
+    border-radius: 999px;
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08), var(--inner-highlight);
+    transform: translateX(var(--pill-x, 4px));
+    width: var(--pill-w, 0px);
+    opacity: var(--pill-o, 0);
+    transition: transform 340ms var(--ease-spring-snappy),
+      width 340ms var(--ease-spring-snappy),
+      opacity 160ms ease;
+    pointer-events: none;
+  }
+
+  .mc-nav-tab {
+    position: relative;
+    z-index: 1;
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 6px 15px;
+    border-radius: 999px;
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--fg-secondary);
+    background: transparent;
+    border: 0;
+    cursor: pointer;
+    transition: color var(--dur-fast) var(--ease-editorial);
+    white-space: nowrap;
+  }
+
+  .mc-nav-tab:hover {
+    color: var(--fg);
+  }
+
+  .mc-nav-tab[aria-current="page"] {
+    color: var(--fg);
+  }
+
+  /* Ambient heartbeat dot */
+  .mc-pulse-dot {
+    position: relative;
+    width: 7px;
+    height: 7px;
+    border-radius: 999px;
+    display: inline-block;
+    flex-shrink: 0;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .mc-pulse-dot[data-live="true"]::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      border-radius: inherit;
+      background: currentColor;
+      animation: mc-pulse-ring 2.8s cubic-bezier(0.2, 0.6, 0.3, 1) infinite;
+    }
+  }
+
+  /* =========================================================================
+     Single Immersive Full-Viewport Optical Observatory
+     ========================================================================= */
+  .mc-observatory {
+    position: relative;
+    isolation: isolate;
+    margin-top: -64px;
+    padding-top: 66px;
+    min-height: 100svh;
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+    overflow-x: clip;
+  }
+
+  .mc-observatory-lightwell {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100vw;
+    height: 100vh;
+    z-index: 0;
+    pointer-events: none;
+    background:
+      radial-gradient(ellipse 46% 36% var(--in-oklab) at 50% 6%, var(--stage-cone) 0%, transparent 72%),
+      radial-gradient(ellipse 68% 58% var(--in-oklab) at 50% 52%, var(--stage-core) 0%, var(--stage-mid) 52%, var(--stage-outer) 100%);
+    transition: background var(--dur-base) var(--ease-editorial);
+  }
+
+  /* Soft mineral caustic light orb — 5-stop Gaussian-curve gradient (zero off-screen blur pass, zero banding) */
+  .mc-observatory-caustic {
+    position: fixed;
+    left: 50%;
+    top: 54%;
+    z-index: 1;
+    width: min(940px, 108vw);
+    height: 520px;
+    transform: translate(-50%, -50%);
+    pointer-events: none;
+    color: var(--stage-orb, var(--orb-jade));
+    background: radial-gradient(
+      ellipse 50% 48% var(--in-oklab) at 50% 50%,
+      currentColor 0%,
+      color-mix(in oklab, currentColor 76%, transparent) 24%,
+      color-mix(in oklab, currentColor 42%, transparent) 48%,
+      color-mix(in oklab, currentColor 14%, transparent) 72%,
+      transparent 94%
+    );
+    transition: color 680ms var(--ease-editorial);
+  }
+
+  /* Empty-vault focal hero inside observatory */
+  .mc-stage-hero {
+    position: relative;
+    min-height: calc(74svh - 64px);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 36px 20px 36px;
+    overflow: clip;
+  }
+
+  .mc-constellation-wrap {
+    position: absolute;
+    inset: 0;
+    z-index: 2;
+    overflow: hidden;
+  }
+
+  /* Fixed viewport-bounded ambient starfield — never grows to multi-screen height during Overview scroll */
+  .mc-constellation-ambient {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100vw;
+    height: 100vh;
+    z-index: 2;
+    overflow: hidden;
+    pointer-events: none;
+  }
+
+  .mc-constellation-canvas {
+    width: 100%;
+    height: 100%;
+    display: block;
+    cursor: default;
+  }
+
+  .mc-constellation-canvas[data-hovering="true"] {
+    cursor: pointer;
+  }
+
+  .mc-star-tooltip {
+    position: absolute;
+    top: 0;
+    left: 0;
+    pointer-events: none;
+    z-index: 15;
+    transform: translate3d(var(--tip-x, 0px), var(--tip-y, 0px), 0) translate(-50%, calc(-100% - 14px));
+    background: var(--bg-glass-strong);
+    backdrop-filter: blur(18px);
+    -webkit-backdrop-filter: blur(18px);
+    border: 1px solid var(--border-strong);
+    box-shadow: var(--shadow-float);
+    border-radius: 10px;
+    padding: 6px 11px;
+    white-space: nowrap;
+    opacity: 0;
+    transition: opacity 150ms var(--ease-editorial);
+  }
+
+  .mc-star-tooltip[data-visible="true"] {
+    opacity: 1;
+  }
+
+  /* Sculptural Unified Command Capsule */
+  .mc-command-shell {
+    position: relative;
+    width: 100%;
+    max-width: 720px;
+    background: var(--bg-glass-strong);
+    backdrop-filter: blur(26px) saturate(165%);
+    -webkit-backdrop-filter: blur(26px) saturate(165%);
+    border: 1px solid var(--border-glass);
+    border-radius: 20px;
+    box-shadow: var(--shadow-command);
+    transition: border-color var(--dur-base) var(--ease-editorial),
+      box-shadow var(--dur-base) var(--ease-editorial),
+      transform var(--dur-base) var(--ease-spring-snappy);
+  }
+
+  .mc-command-shell:focus-within {
+    border-color: var(--accent-border);
+    box-shadow: var(--shadow-command), 0 0 0 3px var(--accent-soft);
+  }
+
+  .mc-command-input::-webkit-search-cancel-button,
+  .mc-command-input::-webkit-search-decoration {
+    -webkit-appearance: none;
+    appearance: none;
+  }
+
+  /* Refined Date Range Picker Group inside Collapsible Filter Tray */
+  .mc-date-range-group {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 3px 8px;
+    border-radius: 999px;
+    background: var(--bg-subtle);
+    border: 1px solid var(--border);
+    transition: border-color var(--dur-fast) var(--ease-editorial),
+      box-shadow var(--dur-base) var(--ease-editorial),
+      background-color var(--dur-fast) var(--ease-editorial);
+  }
+
+  .mc-date-range-group:focus-within {
+    background: var(--bg-card);
+    border-color: var(--accent-border);
+    box-shadow: 0 0 0 3px var(--accent-soft);
+  }
+
+  .mc-date-input {
+    appearance: none;
+    -webkit-appearance: none;
+    background: transparent;
+    border: 0;
+    color: var(--fg);
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    font-variant-numeric: tabular-nums;
+    padding: 2px 4px;
+    border-radius: 6px;
+    cursor: pointer;
+  }
+
+  .mc-date-input::-webkit-calendar-picker-indicator {
+    opacity: 0.58;
+    cursor: pointer;
+    transition: opacity var(--dur-fast) ease;
+  }
+
+  .mc-date-input::-webkit-calendar-picker-indicator:hover {
+    opacity: 1;
+  }
+
+  .mc-mode-switch {
+    display: inline-flex;
+    align-items: center;
+    padding: 3px;
+    border-radius: 999px;
+    background: var(--pill-surface);
+    border: 1px solid var(--border);
+    gap: 2px;
+    flex-shrink: 0;
+  }
+
+  .mc-mode-btn {
+    padding: 4px 11px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--fg-muted);
+    background: transparent;
+    border: 0;
+    cursor: pointer;
+    transition: color var(--dur-fast) ease, background-color var(--dur-fast) ease, box-shadow var(--dur-fast) ease;
+    white-space: nowrap;
+  }
+
+  .mc-mode-btn:hover {
+    color: var(--fg);
+  }
+
+  .mc-mode-btn[aria-pressed="true"] {
+    background: var(--bg-card);
+    color: var(--fg);
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.09);
+  }
+
+  /* Surface primitives */
+  .mc-card {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: 18px;
+    box-shadow: var(--shadow-card);
+    transition: border-color var(--dur-fast) var(--ease-editorial),
+      box-shadow var(--dur-base) var(--ease-editorial),
+      background-color var(--dur-fast) var(--ease-editorial);
+  }
+
+  .mc-surface-soft {
+    background: var(--bg-subtle);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+  }
+
+  /* Overview Grid Card — crisp translucent porcelain/obsidian plate with content-visibility for 60fps large-vault scroll */
+  .mc-gallery-card {
+    position: relative;
+    isolation: isolate;
+    display: flex;
+    flex-direction: column;
+    background: var(--grid-card-bg);
+    border: 1px solid var(--glass-border);
+    border-radius: 22px;
+    box-shadow: var(--shadow-card),
+      inset 0 1px 0 var(--glass-rim-top),
+      inset 0 -1px 0 var(--glass-rim-bottom);
+    overflow: hidden;
+    content-visibility: auto;
+    contain-intrinsic-size: auto 236px;
+    contain: layout style paint;
+    transition: transform 320ms var(--ease-spring-snappy),
+      border-color 220ms var(--ease-editorial),
+      box-shadow 320ms var(--ease-editorial);
+  }
+
+  .mc-gallery-card::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    opacity: 0;
+    background: radial-gradient(280px circle at var(--mx, 50%) var(--my, 50%), var(--specular-color), transparent 72%);
+    transition: opacity 260ms var(--ease-editorial);
+  }
+
+  .mc-gallery-card:hover {
+    border-color: var(--accent-border);
+    box-shadow: var(--shadow-card-hover),
+      inset 0 1px 0 var(--glass-rim-top),
+      inset 0 -1px 0 var(--glass-rim-bottom);
+  }
+
+  .mc-gallery-card:hover::before {
+    opacity: 1;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .mc-gallery-card:hover {
+      transform: translateY(-3px);
+    }
+
+    .mc-gallery-card:active {
+      transform: translateY(-1px) scale(0.992);
+    }
+  }
+
+  .mc-gallery-card[data-morph-source="true"] {
+    view-transition-name: mc-reading-card;
+  }
+
+  .mc-gallery-card[data-opened="true"] {
+    opacity: 0.35;
+  }
+
+  .mc-grid-glyph-wrap {
+    position: absolute;
+    bottom: -16px;
+    right: -14px;
+    width: 102px;
+    height: 102px;
+    pointer-events: none;
+    color: var(--fg);
+    opacity: 0.14;
+    mask-image: radial-gradient(circle at 74% 72%, #000 32%, transparent 82%);
+    -webkit-mask-image: radial-gradient(circle at 74% 72%, #000 32%, transparent 82%);
+  }
+
+  /* =========================================================================
+     Full-Bleed 100vw 3D Optical Observatory Stage & Rotating Perspective Floor
+     ========================================================================= */
+  .mc-orbit-shell {
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .mc-orbit-stage {
+    position: relative;
+    width: 100%;
+    height: clamp(465px, 59svh, 565px);
+    overflow: hidden;
+    touch-action: pan-y;
+    user-select: none;
+    -webkit-user-select: none;
+    cursor: grab;
+  }
+
+  .mc-orbit-stage[data-dragging="true"] {
+    cursor: grabbing;
+  }
+
+  /* 3D Perspective Rotating Orbital Floor Track */
+  .mc-orbit-floor {
+    position: absolute;
+    left: 50%;
+    bottom: -14px;
+    transform: translateX(-50%);
+    width: min(1440px, 148vw);
+    height: 310px;
+    pointer-events: none;
+    z-index: 2;
+  }
+
+  .mc-orbit-floor-plane {
+    position: absolute;
+    left: 50%;
+    bottom: -135px;
+    width: min(1160px, 138vw);
+    height: min(1160px, 138vw);
+    transform: translateX(-50%) perspective(920px) rotateX(75.5deg);
+    transform-origin: center center;
+    mask-image: radial-gradient(ellipse 68% 64% at 50% 62%, #000 54%, transparent 94%);
+    -webkit-mask-image: radial-gradient(ellipse 68% 64% at 50% 62%, #000 54%, transparent 94%);
+  }
+
+  .mc-orbit-floor-svg {
+    width: 100%;
+    height: 100%;
+    color: var(--stage-floor-ink);
+    display: block;
+  }
+
+  .mc-orbit-floor-rotor {
+    transform-origin: 400px 400px;
+    will-change: transform;
+  }
+
+  /* Sculpted Grounded Contact Shadow — 4-stop Gaussian gradient (zero off-screen blur pass) */
+  .mc-orbit-contact-shadow {
+    position: absolute;
+    left: 50%;
+    bottom: 54px;
+    width: min(490px, 74vw);
+    height: 70px;
+    transform: translateX(-50%);
+    border-radius: 50%;
+    background: radial-gradient(
+      ellipse 50% 48% var(--in-oklab) at 50% 50%,
+      var(--stage-shadow) 0%,
+      color-mix(in oklab, var(--stage-shadow) 64%, transparent) 30%,
+      color-mix(in oklab, var(--stage-shadow) 22%, transparent) 60%,
+      transparent 92%
+    );
+    opacity: 0.78;
+  }
+
+  /* Unstretched 2x-crisp focal station reticle anchored on the front orbital rim */
+  .mc-orbit-focal-reticle {
+    position: absolute;
+    left: 50%;
+    bottom: 34px;
+    width: 88px;
+    height: 22px;
+    transform: translateX(-50%);
+    pointer-events: none;
+    z-index: 4;
+  }
+
+  .mc-orbit-ring {
+    position: relative;
+    z-index: 5;
+    width: 100%;
+    height: 100%;
+  }
+
+  .mc-orbit-slot {
+    position: absolute;
+    left: 50%;
+    top: 41.5%;
+    width: min(492px, 84vw);
+    height: 326px;
+    margin-left: calc(min(492px, 84vw) * -0.5);
+    margin-top: -163px;
+    transform-origin: center center;
+    backface-visibility: hidden;
+    -webkit-backface-visibility: hidden;
+    will-change: transform;
+  }
+
+  /* Optical Crystal Glass Specimen Plate — real backdrop-filter reserved for the 3 focal plates (center + ±1) */
+  .mc-orbit-card {
+    position: relative;
+    isolation: isolate;
+    width: 100%;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    background: var(--glass-plate-flank-bg);
+    border: 1px solid var(--glass-border);
+    border-radius: 26px;
+    box-shadow:
+      0 0 0 1px var(--glass-outer-stroke),
+      var(--shadow-card),
+      inset 0 1.5px 0 var(--glass-rim-top),
+      inset 1px 0 0 var(--glass-rim-side),
+      inset 0 -1px 0 var(--glass-rim-bottom);
+    overflow: hidden;
+    transition: border-color 260ms var(--ease-editorial),
+      box-shadow 320ms var(--ease-editorial),
+      background 260ms var(--ease-editorial);
+  }
+
+  .mc-orbit-slot[data-focal="true"] .mc-orbit-card {
+    backdrop-filter: blur(22px) saturate(170%);
+    -webkit-backdrop-filter: blur(22px) saturate(170%);
+  }
+
+  /* Subtle recessed inner optical bezel frame */
+  .mc-orbit-card::before {
+    content: "";
+    position: absolute;
+    inset: 6px;
+    border-radius: 20px;
+    border: 1px solid var(--glass-hairline);
+    pointer-events: none;
+    z-index: 2;
+    opacity: 0.65;
+  }
+
+  /* Atmospheric depth veil gently recedes flank plates into the gallery lightwell */
+  .mc-orbit-card::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    z-index: 12;
+    background: var(--glass-veil);
+    opacity: var(--depth-veil, 0);
+    border-radius: inherit;
+  }
+
+  .mc-orbit-slot[data-center="true"] .mc-orbit-card {
+    background: var(--glass-plate-bg);
+    backdrop-filter: blur(30px) saturate(185%);
+    -webkit-backdrop-filter: blur(30px) saturate(185%);
+    border-color: var(--glass-rim-top);
+    box-shadow:
+      0 0 0 1px var(--glass-outer-stroke),
+      var(--shadow-plate-hero),
+      inset 0 1.5px 0.5px var(--glass-rim-top),
+      inset 1px 0 0 var(--glass-rim-side),
+      inset 0 -1.5px 0 var(--glass-rim-bottom);
+  }
+
+  .mc-orbit-slot[data-center="false"] .mc-orbit-card:hover {
+    border-color: var(--glass-rim-top);
+  }
+
+  /* Top category mineral prism filament */
+  .mc-orbit-prism-edge {
+    position: absolute;
+    top: 0;
+    left: 20px;
+    right: 20px;
+    height: 2px;
+    border-radius: 999px;
+    pointer-events: none;
+    z-index: 6;
+    background: linear-gradient(
+      90deg var(--in-oklab),
+      transparent 0%,
+      var(--card-prism, var(--accent)) 28%,
+      color-mix(in oklab, var(--card-prism, var(--accent)) 62%, white) 50%,
+      var(--card-prism, var(--accent)) 72%,
+      transparent 100%
+    );
+    opacity: 0.42;
+    transition: opacity 280ms var(--ease-editorial);
+  }
+
+  .mc-orbit-slot[data-center="true"] .mc-orbit-prism-edge,
+  .mc-gallery-card:hover .mc-orbit-prism-edge {
+    opacity: 0.94;
+  }
+
+  /* Dynamic angle-reactive diagonal glass light reflection */
+  .mc-orbit-sheen {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    z-index: 3;
+    opacity: var(--sheen-o, 0);
+    background:
+      radial-gradient(340px circle at var(--mx, 50%) var(--my, 30%), var(--specular-color), transparent 70%),
+      linear-gradient(
+        118deg,
+        transparent calc(var(--sheen-x, 50%) - 28%),
+        var(--glass-sheen) var(--sheen-x, 50%),
+        transparent calc(var(--sheen-x, 50%) + 26%)
+      );
+  }
+
+  /* Laser-etched architectural geometric emblem in right optical wing (clear of top date/ordinal) */
+  .mc-orbit-glyph-wrap {
+    position: absolute;
+    top: 56%;
+    right: -18px;
+    width: 162px;
+    height: 162px;
+    transform: translateY(-50%);
+    pointer-events: none;
+    z-index: 4;
+    color: var(--fg);
+    opacity: 0.22;
+    mask-image: radial-gradient(circle at 68% 50%, #000 34%, transparent 84%);
+    -webkit-mask-image: radial-gradient(circle at 68% 50%, #000 34%, transparent 84%);
+    transition: opacity 320ms var(--ease-editorial), transform 420ms var(--ease-editorial);
+  }
+
+  .mc-orbit-slot[data-center="true"] .mc-orbit-glyph-wrap {
+    opacity: 0.34;
+  }
+
+  .mc-orbit-slot[data-center="true"] .mc-orbit-card:hover .mc-orbit-glyph-wrap {
+    opacity: 0.48;
+    transform: translateY(-50%) scale(1.04);
+  }
+
+  /* Soften secondary prose on recessed flank plates so the hero specimen commands attention */
+  .mc-orbit-slot[data-center="false"] .mc-orbit-fact {
+    opacity: 0.72;
+  }
+
+  .mc-prism-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 999px;
+    background: var(--card-prism, var(--accent));
+    box-shadow: 0 0 0 3px color-mix(in oklab, var(--card-prism, var(--accent)) 18%, transparent);
+    display: inline-block;
+  }
+
+  .mc-prism-dot-sm {
+    width: 5.5px;
+    height: 5.5px;
+    border-radius: 999px;
+    background: var(--card-prism, var(--accent));
+    opacity: 0.78;
+    display: inline-block;
+  }
+
+  .mc-glass-tag {
+    font-size: 11px;
+    font-family: var(--font-mono);
+    color: var(--fg-secondary);
+    background: var(--glass-tag-bg);
+    border: 1px solid var(--glass-hairline);
+    padding: 2px 9px;
+    border-radius: 999px;
+  }
+
+  .mc-orbit-card[data-morph-source="true"] {
+    view-transition-name: mc-reading-card;
+  }
+
+  .mc-orbit-card[data-opened="true"] {
+    opacity: 0.35;
+  }
+
+  /* Horizontal Quick-Index Strip beneath Orbital Ring */
+  .mc-orbit-index-scroll {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    overflow-x: auto;
+    padding: 4px 2px 6px;
+    scrollbar-width: none;
+    scroll-snap-type: x proximity;
+    mask-image: linear-gradient(to right, transparent 0%, #000 3%, #000 97%, transparent 100%);
+    -webkit-mask-image: linear-gradient(to right, transparent 0%, #000 3%, #000 97%, transparent 100%);
+  }
+
+  .mc-orbit-index-scroll::-webkit-scrollbar {
+    display: none;
+  }
+
+  .mc-orbit-index-pill {
+    flex: 0 0 auto;
+    scroll-snap-align: center;
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    max-width: 230px;
+    padding: 6px 13px;
+    border-radius: 999px;
+    font-size: 12px;
+    color: var(--fg-secondary);
+    background: var(--pill-surface);
+    border: 1px solid var(--border);
+    cursor: pointer;
+    transition: border-color var(--dur-fast) ease,
+      background-color var(--dur-fast) ease,
+      color var(--dur-fast) ease,
+      box-shadow var(--dur-fast) ease,
+      transform 160ms var(--ease-spring-snappy);
+  }
+
+  .mc-orbit-index-pill:hover {
+    color: var(--fg);
+    border-color: var(--border-strong);
+    background: var(--bg-glass-strong);
+  }
+
+  .mc-orbit-index-pill[aria-current="true"] {
+    color: var(--fg);
+    background: var(--bg-glass-strong);
+    border-color: var(--card-prism, var(--accent-border));
+    font-weight: 500;
+    box-shadow: 0 2px 10px color-mix(in oklab, var(--card-prism, var(--accent)) 18%, transparent);
+  }
+
+  @media (max-width: 639px) {
+    .mc-orbit-stage {
+      height: 392px;
+    }
+
+    .mc-orbit-slot {
+      width: min(344px, 86vw);
+      height: 300px;
+      margin-left: calc(min(344px, 86vw) * -0.5);
+      margin-top: -150px;
+    }
+
+    .mc-orbit-glyph-wrap {
+      width: 98px;
+      height: 98px;
+    }
+  }
+
+  /* Form controls */
+  .mc-input {
+    width: 100%;
+    background: var(--bg-card);
+    color: var(--fg);
+    border: 1px solid var(--border-strong);
+    border-radius: 12px;
+    padding: 9px 13px;
+    font-size: 14px;
+    transition: border-color var(--dur-fast) var(--ease-editorial),
+      box-shadow var(--dur-base) var(--ease-editorial),
+      background-color var(--dur-fast) var(--ease-editorial);
+  }
+
+  .mc-input::placeholder {
+    color: var(--fg-muted);
+  }
+
+  .mc-input:focus {
+    outline: none;
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px var(--accent-soft);
+  }
+
+  .mc-input:user-invalid {
+    border-color: var(--danger);
+    background: var(--danger-soft);
+  }
+
+  /* Tactile buttons */
+  .mc-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    border: 1px solid var(--border-strong);
+    background: var(--pill-surface);
+    color: var(--fg);
+    border-radius: 999px;
+    padding: 7px 15px;
+    font-size: 13px;
+    font-weight: 500;
+    cursor: pointer;
+    white-space: nowrap;
+    box-shadow: var(--inner-highlight);
+    transition: background-color var(--dur-fast) var(--ease-editorial),
+      border-color var(--dur-fast) var(--ease-editorial),
+      color var(--dur-fast) var(--ease-editorial),
+      box-shadow var(--dur-fast) var(--ease-editorial),
+      transform 140ms var(--ease-spring-snappy);
+  }
+
+  .mc-btn:hover:not(:disabled) {
+    background: var(--bg-card);
+    border-color: var(--border-strong);
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .mc-btn:active:not(:disabled) {
+      transform: scale(0.965);
+    }
+  }
+
+  .mc-btn:disabled {
+    opacity: 0.48;
+    cursor: not-allowed;
+  }
+
+  .mc-btn-ghost {
+    border-color: transparent;
+    background: transparent;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    color: var(--fg-secondary);
+    box-shadow: none;
+  }
+
+  .mc-btn-ghost:hover:not(:disabled) {
+    background: var(--bg-subtle);
+    border-color: transparent;
+    color: var(--fg);
+  }
+
+  .mc-btn-primary {
+    background: var(--accent);
+    border-color: transparent;
+    color: var(--accent-fg);
+    box-shadow: 0 2px 10px var(--accent-glow), inset 0 1px 0 rgba(255, 255, 255, 0.22);
+  }
+
+  .mc-btn-primary:hover:not(:disabled) {
+    background: var(--accent-hover);
+    border-color: transparent;
+  }
+
+  .mc-btn-danger {
+    background: var(--danger-soft);
+    border-color: transparent;
+    color: var(--danger);
+    box-shadow: none;
+  }
+
+  .mc-btn-danger:hover:not(:disabled) {
+    background: var(--danger);
+    color: #ffffff;
+  }
+
+  /* Editorial pills & focus chips */
+  .mc-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    border-radius: 999px;
+    padding: 3px 10px;
+    font-size: 12px;
+    font-weight: 500;
+    border: 1px solid var(--border);
+    background: var(--bg-subtle);
+    color: var(--fg-secondary);
+    transition: background-color var(--dur-fast) var(--ease-editorial),
+      color var(--dur-fast) var(--ease-editorial),
+      border-color var(--dur-fast) var(--ease-editorial),
+      transform 140ms var(--ease-spring-snappy);
+  }
+
+  .mc-pill-ok {
+    background: var(--ok-soft);
+    border-color: transparent;
+    color: var(--ok);
+  }
+
+  .mc-pill-warn {
+    background: var(--warn-soft);
+    border-color: transparent;
+    color: var(--warn);
+  }
+
+  .mc-pill-danger {
+    background: var(--danger-soft);
+    border-color: transparent;
+    color: var(--danger);
+  }
+
+  .mc-pill-accent {
+    background: var(--accent-soft);
+    border-color: var(--accent-border);
+    color: var(--accent);
+  }
+
+  .mc-focus-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 7px 14px;
+    border-radius: 999px;
+    font-size: 12.5px;
+    font-weight: 500;
+    color: var(--fg-secondary);
+    background: var(--bg-glass);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    border: 1px solid var(--border-glass);
+    box-shadow: var(--shadow-card);
+    cursor: pointer;
+    transition: color var(--dur-fast) ease, border-color var(--dur-fast) ease,
+      background-color var(--dur-fast) ease, transform 220ms var(--ease-spring-snappy);
+  }
+
+  .mc-focus-chip:hover {
+    color: var(--fg);
+    border-color: var(--border-strong);
+    background: var(--bg-card);
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .mc-focus-chip:hover {
+      transform: translateY(-2px);
+    }
+  }
+
+  .mc-focus-chip-accent {
+    color: var(--accent);
+    border-color: var(--accent-border);
+    background: var(--accent-soft);
+  }
+
+  .mc-kbd {
+    display: inline-flex;
+    align-items: center;
+    padding: 2px 6px;
+    border-radius: 6px;
+    font-size: 11px;
+    font-family: var(--font-mono);
+    color: var(--fg-muted);
+    background: var(--bg-subtle);
+    border: 1px solid var(--border);
+    line-height: 1.2;
+  }
+
+  /* Score meter bar (CSSOM custom property width, CSP-safe) */
+  .mc-meter {
+    height: 4px;
+    border-radius: 999px;
+    background: var(--bg-subtle);
+    overflow: hidden;
+  }
+
+  .mc-meter-fill {
+    height: 100%;
+    border-radius: inherit;
+    background: var(--accent);
+    width: var(--pct, 0%);
+    transition: width 360ms var(--ease-editorial);
+  }
+
+  /* Smooth height collapse drawer using CSS Grid */
+  .mc-collapse {
+    display: grid;
+    grid-template-rows: 0fr;
+    opacity: 0;
+    transition: grid-template-rows var(--dur-base) var(--ease-drawer),
+      opacity var(--dur-fast) var(--ease-editorial);
+  }
+
+  .mc-collapse[data-open="true"] {
+    grid-template-rows: 1fr;
+    opacity: 1;
+  }
+
+  .mc-collapse-inner {
+    overflow: hidden;
+    min-height: 0;
+  }
+
+  /* Floating popover menus (anchored under topbar buttons) */
+  .mc-popover-menu {
+    position: absolute;
+    top: calc(100% + 10px);
+    z-index: 45;
+    min-width: 224px;
+    background: var(--bg-glass-strong);
+    backdrop-filter: blur(24px) saturate(150%);
+    -webkit-backdrop-filter: blur(24px) saturate(150%);
+    border: 1px solid var(--border-strong);
+    border-radius: 16px;
+    box-shadow: var(--shadow-float);
+    padding: 8px;
+    animation: mc-fade-in 140ms var(--ease-editorial) both;
+  }
+
+  /* Toast */
+  .mc-toast {
+    position: fixed;
+    right: 22px;
+    bottom: 22px;
+    z-index: 50;
+    max-width: min(390px, calc(100vw - 32px));
+    background: var(--bg-glass-strong);
+    backdrop-filter: blur(22px) saturate(150%);
+    -webkit-backdrop-filter: blur(22px) saturate(150%);
+    color: var(--fg);
+    border: 1px solid var(--border-strong);
+    border-radius: 16px;
+    box-shadow: var(--shadow-float);
+    padding: 12px 15px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 13px;
+    animation: mc-fade-in 140ms var(--ease-editorial) both;
+  }
+
+  @media (max-width: 767px) {
+    .mc-toast {
+      left: 16px;
+      right: 16px;
+      top: 12px;
+      bottom: auto;
+      max-width: none;
+    }
+  }
+
+  .mc-view-enter {
+    animation: mc-fade-in 160ms var(--ease-editorial) both;
+  }
+
+  .mc-stagger-item {
+    animation: mc-fade-in 180ms var(--ease-editorial) both;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    /* Use backwards fill so transform clears after entrance and never traps position:fixed descendants */
+    .mc-view-enter {
+      animation: mc-fade-up 300ms var(--ease-editorial) backwards;
+    }
+
+    .mc-stagger-item {
+      animation: mc-fade-up 340ms var(--ease-editorial) both;
+      animation-delay: calc(var(--stagger, 0) * 32ms);
+    }
+
+    .mc-toast {
+      animation: mc-toast-in 300ms var(--ease-spring-snappy) both;
+    }
+
+    .mc-popover-menu {
+      animation: mc-fade-up 200ms var(--ease-spring-snappy) both;
+    }
+  }
+
+  /* Hairline architectural divider */
+  .mc-rule {
+    border: 0;
+    border-top: 1px solid var(--border);
+  }
+
+  /* Mobile bottom floating capsule nav */
+  .mc-mobile-dock {
+    position: fixed;
+    left: 50%;
+    bottom: 16px;
+    transform: translateX(-50%);
+    z-index: 35;
+  }
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* Inputs inside containers or rounded fields with dedicated focus rings stay free of sharp double outlines */
+.mc-command-input:focus,
+.mc-command-input:focus-visible,
+.mc-input:focus,
+.mc-input:focus-visible,
+.mc-date-input:focus,
+.mc-date-input:focus-visible {
+  outline: none;
+}
+
+/* Programmatic heading focus targets (view transition / modal routing) stay visually quiet */
+h1[tabindex="-1"]:focus,
+h2[tabindex="-1"]:focus {
+  outline: none;
+}
+
+/* Native top-layer <dialog> smooth entry & exit */
+dialog.mc-dialog {
+  margin: auto;
+  width: min(540px, 92vw);
+  max-height: 86dvh;
+  padding: 0;
+  border-radius: 22px;
+  border: 1px solid var(--border-strong);
+  background: var(--bg-elevated);
+  color: var(--fg);
+  box-shadow: var(--shadow-dialog);
+  overflow: auto;
+  opacity: 0;
+  transition-property: opacity, transform, display, overlay;
+  transition-duration: var(--dur-base);
+  transition-timing-function: var(--ease-editorial);
+  transition-behavior: allow-discrete;
+}
+
+/* Centered Editorial Reading Stage <dialog> */
+dialog.mc-reader-dialog {
+  margin: auto;
+  width: min(720px, 94vw);
+  max-height: 88dvh;
+  padding: 0;
+  border-radius: 26px;
+  border: 1px solid var(--border-strong);
+  background: var(--bg-card);
+  color: var(--fg);
+  box-shadow: var(--shadow-dialog);
+  overflow: auto;
+  opacity: 0;
+  transition-property: opacity, transform, display, overlay;
+  transition-duration: 280ms;
+  transition-timing-function: var(--ease-editorial);
+  transition-behavior: allow-discrete;
+}
+
+dialog.mc-reader-dialog[data-morph-target="true"] {
+  view-transition-name: mc-reading-card;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  dialog.mc-dialog,
+  dialog.mc-reader-dialog {
+    transform: translateY(10px) scale(0.975);
+  }
+}
+
+dialog.mc-dialog[open]:where(:not([data-closing])),
+dialog.mc-reader-dialog[open]:where(:not([data-closing])) {
+  opacity: 1;
+}
+
+@starting-style {
+  dialog.mc-dialog[open]:where(:not([data-closing])),
+  dialog.mc-reader-dialog[open]:where(:not([data-closing])) {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  dialog.mc-dialog[open]:where(:not([data-closing])),
+  dialog.mc-reader-dialog[open]:where(:not([data-closing])) {
+    transform: translateY(0) scale(1);
+    transition-timing-function: var(--ease-spring-snappy);
+  }
+
+  @starting-style {
+    dialog.mc-dialog[open]:where(:not([data-closing])),
+    dialog.mc-reader-dialog[open]:where(:not([data-closing])) {
+      transform: translateY(12px) scale(0.96);
+    }
+  }
+}
+
+dialog:modal {
+  overscroll-behavior: contain;
+}
+
+dialog::backdrop {
+  overflow: hidden;
+  overscroll-behavior: contain;
+  background-color: rgba(11, 10, 9, 0);
+  backdrop-filter: blur(0px);
+  -webkit-backdrop-filter: blur(0px);
+  transition-property: background-color, backdrop-filter, -webkit-backdrop-filter, display, overlay;
+  transition-duration: var(--dur-base);
+  transition-timing-function: var(--ease-editorial);
+  transition-behavior: allow-discrete;
+}
+
+dialog.mc-dialog[open]:where(:not([data-closing]))::backdrop {
+  background-color: rgba(11, 10, 9, 0.44);
+  backdrop-filter: blur(7px);
+  -webkit-backdrop-filter: blur(7px);
+}
+
+dialog.mc-reader-dialog[open]:where(:not([data-closing]))::backdrop {
+  background-color: rgba(11, 10, 9, 0.50);
+  backdrop-filter: blur(12px) saturate(120%);
+  -webkit-backdrop-filter: blur(12px) saturate(120%);
+}
+
+@starting-style {
+  dialog.mc-dialog[open]:where(:not([data-closing]))::backdrop,
+  dialog.mc-reader-dialog[open]:where(:not([data-closing]))::backdrop {
+    background-color: rgba(11, 10, 9, 0);
+    backdrop-filter: blur(0px);
+    -webkit-backdrop-filter: blur(0px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  dialog.mc-dialog,
+  dialog.mc-reader-dialog,
+  dialog::backdrop,
+  .mc-collapse,
+  .mc-nav-slider,
+  .mc-observatory-caustic {
+    transition-duration: 90ms;
+  }
+}
+
+@media (forced-colors: active) {
+  .mc-glass-capsule,
+  .mc-glass-panel,
+  .mc-command-shell,
+  .mc-orbit-card,
+  .mc-gallery-card,
+  .mc-card,
+  .mc-btn,
+  .mc-pill,
+  dialog.mc-dialog,
+  dialog.mc-reader-dialog {
+    border: 1px solid CanvasText;
+    box-shadow: none;
+  }
+  .mc-nav-tab[aria-current="page"],
+  .mc-mode-btn[aria-pressed="true"],
+  .mc-orbit-index-pill[aria-current="true"],
+  .mc-command-shell:focus-within,
+  .mc-date-range-group:focus-within,
+  .mc-input:focus-visible {
+    outline: 2px solid Highlight;
+  }
+}
+
+.mc-probe-display {
+  position: fixed;
+  visibility: hidden;
+  pointer-events: none;
+  display: block;
+  transition: display 1s allow-discrete !important;
+}
+
+.mc-probe-display[data-hide="1"] {
+  display: none;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.visually-hidden:where(:not(:focus-within, :active)) {
+  position: absolute !important;
+  clip-path: inset(50%) !important;
+  overflow: hidden !important;
+  width: 1px !important;
+  height: 1px !important;
+  margin: -1px !important;
+  padding: 0 !important;
+  border: 0 !important;
+  white-space: nowrap !important;
+}

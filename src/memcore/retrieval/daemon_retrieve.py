@@ -1,10 +1,7 @@
-"""Server-side single-RPC five-layer retrieval funnel (Policy Mask -> 3-Route RRF -> Z-Score / Rerank).
+"""Policy mask, three-route fusion, optional reranking and evidence classification.
 
-  1. Compute full-corpus Bayesian-shrunk background similarity stats (`mu`, `sigma`).
-  2. Apply 2D Policy Mask across ALL active chunks BEFORE Top-30 / RRF Top-12 (0 slot stealing!).
-     Short-circuits with `rerank_ms=0.0` if 0 chunks are policy-allowed.
-  3. Three-route Top-30 (Bi-Encoder, BM25, Entity) -> Strict RRF Top-12.
-  4. Cross-Encoder Rerank on surviving Top-`top_rerank` (default 6) OR Bayesian-shrunk Z-Score admission.
+Hook defaults to 30 per route and 12 coarse candidates. Explicit search scales
+both depths with top_k and defers the query-wide anchor check to the client.
 """
 
 from __future__ import annotations
@@ -16,7 +13,12 @@ from typing import Any
 
 import numpy as np
 
-from memcore.retrieval.policy import PolicyContext, PolicyDecision, evaluate_candidate_policy
+from memcore.retrieval.bm25_fallback import informative_query_tokens
+from memcore.retrieval.daemon_admission import admit_hook_candidate, classify_explicit_candidate
+from memcore.retrieval.tokenizer import tokenize_for_fts
+
+from memcore.retrieval.policy import PolicyContext, evaluate_candidate_policy
+from memcore.retrieval.daemon_index import CacheSnapshot, build_allowed_mask, entity_top_k, select_top_k_indices
 from memcore.state.entities import EntityRegistry
 
 from memcore.retrieval.daemon_stats import _bayesian_bg_stats, _strict_rrf_ranks
@@ -37,6 +39,9 @@ def run_daemon_retrieve(
     rrf_k: int = 60,
     rerank_min_score: float = 0.25,
     top_rerank: int = 6,
+    snapshot: CacheSnapshot | None = None,
+    vec_route_k: int = 30,
+    coarse_k: int = 12,
 ) -> dict[str, Any]:
     total = int(matrix.shape[0])
     if total == 0:
@@ -54,33 +59,13 @@ def run_daemon_retrieve(
     sims = matrix @ q_vec.reshape(-1)
     bg_mu, bg_sigma = _bayesian_bg_stats(sims)
 
-    # Pre-RRF 2D Policy Mask over ALL active chunks (prevents disallowed chunks stealing Top-12 slots!)
+    # Pre-RRF 2D Policy Mask over ALL active chunks (prevents disallowed chunks stealing coarse slots!)
     today_d = now_local().date()
-    allowed_decisions: dict[str, PolicyDecision] = {}
-    allowed_idx_list: list[int] = []
-    policy_pruned = 0
-
-    for idx_i, item in enumerate(meta):
-        mid = item["mem_id"]
-        if mid in excluded:
-            continue
-        dec = evaluate_candidate_policy(
-            memory_type=item["memory_type"],
-            cand_entity_ids=item["entity_ids"],
-            doc_date=item["doc_date"],
-            policy_ctx=policy_ctx,
-            searchable_text=item["searchable_text"],
-            registry=registry,
-            today=today_d,
-        )
-        if dec.allowed:
-            allowed_decisions[mid] = dec
-            allowed_idx_list.append(idx_i)
-        else:
-            policy_pruned += 1
-
-    # Short-circuit: 0 policy-allowed chunks -> 0 RRF, 0 Cross-Encoder inference calls!
-    if not allowed_idx_list:
+    if snapshot is None:
+        snapshot = CacheSnapshot.build(matrix.view(), meta)
+    allowed, policy_pruned = build_allowed_mask(snapshot, policy_ctx, registry, excluded)
+    allowed_arr = np.flatnonzero(allowed)
+    if not allowed_arr.size:
         return {
             "total_chunks": total,
             "candidates": [],
@@ -99,52 +84,33 @@ def run_daemon_retrieve(
             },
         }
 
-    # Route 1: Bi-Encoder vector Top-30 (policy-allowed & vec_sim >= min_vec_sim)
-    allowed_arr = np.asarray(allowed_idx_list, dtype=np.int64)
-    allowed_sims = sims[allowed_arr]
-    hit_mask = allowed_sims >= float(min_vec_sim)
-    hit_positions = allowed_arr[hit_mask]
-    if hit_positions.size > 0:
-        order = np.argsort(-sims[hit_positions])[:30]
-        vec_ranked = [meta[int(hit_positions[i])]["mem_id"] for i in order.tolist()]
-    else:
-        vec_ranked = []
+    # Route 1: Bi-Encoder vector top-k (policy-allowed & vec_sim >= min_vec_sim)
+    indices = select_top_k_indices(sims, allowed_arr, meta, vec_route_k, float(min_vec_sim))
+    vec_ranked = [meta[i]["mem_id"] for i in indices]
 
-    # Route 2: Local FTS5 BM25 Top-30 (policy-allowed only)
+    # Route 2: Local FTS5 BM25 top-k (policy-allowed only)
     bm25_valid = [
         (mid, sc[0], sc[1])
         for mid, sc in bm25_scores.items()
-        if mid in allowed_decisions and mid in id_to_idx and int(sc[1]) >= 1
+        if mid in id_to_idx and allowed[id_to_idx[mid]] and int(sc[1]) >= 1
     ]
     bm25_valid.sort(key=lambda x: (x[1], x[2]), reverse=True)
-    bm25_ranked = [x[0] for x in bm25_valid[:30]]
+    bm25_ranked = [x[0] for x in bm25_valid[:vec_route_k]]
 
-    # Route 3: Explicit entity routing Top-30 (do not let ambient CWD hijack P=True personal queries)
+    # Route 3: Explicit entity routing top-k (do not let ambient CWD hijack P=True personal queries)
     matched_ent_set = set(policy_ctx.matched_entities)
     active_topic_ents = set(policy_ctx.query_entities) | set(policy_ctx.sliding_entities)
-    route3_ents = active_topic_ents if policy_ctx.has_personal_or_decision else matched_ent_set
-    ent_scored: list[tuple[float, str]] = []
-    if route3_ents:
-        for idx_i in allowed_idx_list:
-            item = meta[idx_i]
-            mid = item["mem_id"]
-            item_ents = item["entity_ids"]
-            ent_hit = bool(item_ents and (route3_ents & set(item_ents)))
-            if not ent_hit and item["memory_type"] == "legacy_untyped" and registry is not None:
-                ent_hit = bool(route3_ents & set(registry.match_text(item["searchable_text"])))
-            if not ent_hit:
-                continue
-            vsim = float(sims[idx_i])
-            b_hits = int(bm25_scores.get(mid, (0.0, 0))[1])
-            if vsim >= 0.36 or b_hits >= 1:
-                ent_scored.append((vsim + 0.08 * min(b_hits, 4), mid))
-        ent_scored.sort(key=lambda x: x[0], reverse=True)
-    ent_ranked = [mid for _, mid in ent_scored[:30]]
+    ent_ranked = [meta[i]["mem_id"] for i in entity_top_k(snapshot, allowed, sims, bm25_scores, policy_ctx, registry, vec_route_k)]
 
-    # Strict RRF merge over policy-allowed 3 routes -> Top-12 coarse pool
+    # Strict RRF merge over policy-allowed 3 routes -> coarse pool
     rrf_map = _strict_rrf_ranks([vec_ranked, bm25_ranked, ent_ranked], k=rrf_k)
-    coarse_ids = sorted(rrf_map.keys(), key=lambda mid: (rrf_map[mid], float(sims[id_to_idx[mid]])), reverse=True)[:12]
-    survivors = [(mid, rrf_map[mid], allowed_decisions[mid]) for mid in coarse_ids]
+    coarse_ids = sorted(rrf_map.keys(), key=lambda mid: (rrf_map[mid], float(sims[id_to_idx[mid]])), reverse=True)[:coarse_k]
+    survivors = []
+    for mid in coarse_ids:
+        item = meta[id_to_idx[mid]]
+        decision = evaluate_candidate_policy(item["memory_type"], item["entity_ids"], item["doc_date"],
+                                             policy_ctx, item["searchable_text"], registry, today_d)
+        survivors.append((mid, rrf_map[mid], decision))
 
     # Cross-project lexical collisions can also dominate the corpus median.
     # Normalize only refilled FTS hits against the policy-eligible population.
@@ -152,7 +118,7 @@ def run_daemon_retrieve(
         mid for mid in set(policy_ctx.refilled_ids).intersection(bm25_ranked)
         if bm25_scores[mid][0] >= 0.28 and bm25_scores[mid][1] >= 2
     }
-    scoped_mu, scoped_sigma = _bayesian_bg_stats(allowed_sims) if refilled else (bg_mu, bg_sigma)
+    scoped_mu, scoped_sigma = _bayesian_bg_stats(sims[allowed_arr]) if refilled else (bg_mu, bg_sigma)
 
     def z_score(mid, sim):
         if mid in refilled and scoped_mu < bg_mu:
@@ -210,6 +176,7 @@ def run_daemon_retrieve(
     admitted_indices: list[int] = []
     max_rrf = max((r for _, r, _ in top_pool), default=1.0) or 1.0
     query_ent_set = set(policy_ctx.query_entities)
+    inf_tokens = informative_query_tokens(query) if policy_ctx.retrieval_mode == "explicit" else set()
 
     for idx_s, (mid, rrf_val, dec) in enumerate(top_pool):
         m_idx = id_to_idx[mid]
@@ -223,40 +190,23 @@ def run_daemon_retrieve(
         topic_ent_hit = bool(item_ent_set & active_topic_ents)
         ambient_ent_hit = bool(ent_hit and not explicit_query_ent_hit)
 
-        if rr_scores is not None:
-            rr_p = float(rr_scores[idx_s])
-            eff_min_rr = float(rerank_min_score)
-            strong_bi_lex = z_sim >= 2.20 and vsim >= 0.54 and bm25_hits >= 2 and rr_p >= 0.12
-            if explicit_query_ent_hit:
-                keep = rr_p >= eff_min_rr or (rr_p >= 0.12 and z_sim >= 1.80 and bm25_hits >= 2)
-            elif ambient_ent_hit and not policy_ctx.has_personal_or_decision:
-                keep = z_sim >= 1.60 and (rr_p >= max(0.35, eff_min_rr) or strong_bi_lex)
-            else:
-                keep = (rr_p >= eff_min_rr and z_sim >= 0.90) or strong_bi_lex
+        rr_p = float(rr_scores[idx_s]) if rr_scores is not None else None
+        if rr_p is not None:
             base_score = 0.68 * rr_p + 0.22 * vsim + 0.10 * bm25_norm
         else:
-            rr_p = -1.0
-            rrf_norm = rrf_val / max_rrf
-            base_score = max(vsim, 0.72 * vsim + 0.28 * bm25_norm) + 0.08 * rrf_norm
-            if explicit_query_ent_hit:
-                keep = (z_sim >= 1.80 and vsim >= 0.46) or (bm25_hits >= 2 and vsim >= 0.44 and z_sim >= 1.25)
-            elif policy_ctx.has_personal_or_decision and topic_ent_hit:
-                keep = (z_sim >= 2.15 and vsim >= 0.48) or (z_sim >= 1.80 and vsim >= 0.45 and bm25_hits >= 1)
-            elif policy_ctx.has_personal_or_decision:
-                keep = (
-                    (z_sim >= 2.65 and vsim >= 0.49)
-                    or (z_sim >= 2.00 and vsim >= 0.46 and bm25_hits >= 2)
-                    or (bm25_hits >= 3 and bm25_norm >= 0.48 and vsim >= 0.42)
-                )
-            elif ambient_ent_hit:
-                keep = (
-                    (z_sim >= 2.85 and ((vsim >= 0.58 and bm25_hits >= 1) or vsim >= 0.64))
-                    or (z_sim >= 2.25 and vsim >= 0.55 and bm25_hits >= 2)
-                    or (z_sim >= 1.50 and vsim >= 0.78 and bm25_hits >= 3 and bm25_norm >= 0.60)
-                )
-            else:
-                keep = z_sim >= 2.85 and ((vsim >= 0.58 and bm25_hits >= 1) or vsim >= 0.64)
-
+            base_score = max(vsim, 0.72 * vsim + 0.28 * bm25_norm) + 0.08 * (rrf_val / max_rrf)
+        evidence = {}
+        if policy_ctx.retrieval_mode == "explicit":
+            inf_hits = len(inf_tokens & set(tokenize_for_fts(item["searchable_text"]).split())) if inf_tokens else 0
+            tier = classify_explicit_candidate(
+                bm25_hits, bm25_norm, z_sim, vsim, explicit_query_ent_hit, rr_p, rerank_min_score,
+                informative_hits=inf_hits, informative_total=len(inf_tokens), lexical_only=False,
+            )
+            keep = tier != "none"
+            evidence = dict(evidence_tier=tier, raw_bm25_hits=bm25_hits, raw_bm25_norm=bm25_norm)
+        else:
+            keep = admit_hook_candidate(policy_ctx, explicit_query_ent_hit, ambient_ent_hit, topic_ent_hit,
+                                        z_sim, vsim, bm25_hits, bm25_norm, rr_p, rerank_min_score)
         if not keep:
             continue
 
@@ -279,8 +229,9 @@ def run_daemon_retrieve(
                 "bm25_norm": round(float(bm25_norm), 6),
                 "bm25_hits": int(bm25_hits),
                 "rrf": round(rrf_val, 6),
-                "rerank_score": round(rr_p, 6) if rr_p >= 0.0 else None,
+                "rerank_score": round(rr_p, 6) if rr_p is not None and rr_p >= 0.0 else None,
                 "policy_reason": dec.reason,
+                **evidence,
                 "fused": final_score,
             }
         )

@@ -10,15 +10,18 @@ import tempfile
 from pathlib import Path
 
 from memcore.onboarding import SetupError, execute
-from memcore.onboarding.export_scan import Scanner, check_archive, decode, scan_log_text, validate_name, verify_wheel
+from memcore.onboarding.export_scan import (
+    DOC_ASSETS, Scanner, check_archive, decode, scan_log_text, validate_name, validate_png, verify_wheel,
+)
 from memcore.platform.fs_acl import is_link
 
 __all__ = ["export_oss", "main", "scan_log_text", "verify_wheel"]
 
 PUBLIC = "shijidui"
-FILES = {"LICENSE", "README.md", "README_zh.md", "pyproject.toml", ".github/workflows/ci.yml"}
-TREES = ("src/memcore/", "tests/unit/", "tests/benchmarks/")
-IGNORE = b".index/\n*.sqlite*\n__pycache__/\n*.py[cod]\ndist/\nbuild/\n*.egg-info/\n.venv/\n.DS_Store\n"
+UI_FILES = {"ui/package.json", "ui/package-lock.json", "ui/tsconfig.json", "ui/vite.config.ts", "ui/index.html"}
+FILES = {"LICENSE", "README.md", "README_zh.md", "pyproject.toml", ".github/workflows/ci.yml", *UI_FILES, *DOC_ASSETS}
+TREES = ("src/memcore/", "tests/unit/", "tests/benchmarks/", "ui/src/")
+IGNORE = b".index/\n*.sqlite*\n__pycache__/\n*.py[cod]\ndist/\nbuild/\n*.egg-info/\n.venv/\n.DS_Store\nui/node_modules/\n"
 
 
 def _git(repo, *args, identity=None):
@@ -54,8 +57,11 @@ def _snapshot(repo, commit, scanner, *, final=False):
         scanner.check(name, "path")
         validate_name(name)
         data = _git(repo, "cat-file", "blob", oid.decode("ascii"))
-        surface = "tree" if final else "content"
-        scanner.check(decode(data), "exporter" if name == "src/memcore/onboarding/exporter.py" else surface)
+        if name in DOC_ASSETS:
+            validate_png(data)
+        else:
+            surface = "tree" if final else "content"
+            scanner.check(decode(data), "exporter" if name == "src/memcore/onboarding/exporter.py" else surface)
         files[name] = data
     if not files:
         raise SetupError("No exportable files")

@@ -1,60 +1,150 @@
 # MemCore
 
-[简体中文](README_zh.md) · 0.5.0 · Python 3.11+ · [MIT](LICENSE)
+[简体中文](README_zh.md) · **v0.6.0** · Python 3.11+ · [MIT License](LICENSE)
 
-MemCore gives coding agents a shared, local memory vault. Antigravity, Claude Code and Codex hooks can retrieve context across sessions. The local dashboard lets you review profile proposals, inspect the timeline and retract records.
+**A local-first, plain-Markdown memory vault for AI coding agents — with zero mandatory cloud services, zero LLM key required to start, and a built-in local workbench.**
 
-## Start with an empty vault
+MemCore gives **Antigravity**, **Claude Code**, and **Codex** a shared, human-readable long-term memory that lives strictly on your machine (`PROFILE.md`, `working.md`, and dated `observations/YYYY-MM-DD.md`), backed by a rebuildable local SQLite FTS5 + optional ONNX BGE vector index.
 
-Run these commands in an activated virtual environment at the repository root. The examples use a POSIX shell. On Windows, substitute your vault path for `"$vault"`. Keep the vault outside the checkout.
+---
+
+## Preview (Local Workbench)
+
+Running `memcore ui` opens a single-use loopback workbench (`127.0.0.1`) with strict CSP, light/dark themes, and English/Chinese UI switching — zero runtime Node.js dependency.
+
+| Memories Space | Explicit Search & Uncertainty Notice |
+| --- | --- |
+| ![MemCore Memories](docs/assets/ui-home-light.png) | ![MemCore Explicit Search](docs/assets/ui-memories-light.png) |
+
+<details>
+<summary>Dark mode preview (Memories Workbench)</summary>
+
+![MemCore Dark Mode](docs/assets/ui-memories-dark.png)
+
+</details>
+
+---
+
+## Why MemCore?
+
+- **Plain Markdown is the source of truth**: Every memory is an inspectable, editable Markdown line. `.index/index.sqlite` is purely a derived cache that can be rebuilt losslessly at any time.
+- **Zero-LLM cold start**: Install, save your first preference or project decision with `memcore remember`, search it immediately, and inspect everything in `memcore ui` — no API key required.
+- **Dual-mode retrieval (`explicit` vs `hook`)**:
+  - **Explicit search** (`memcore search`, MCP `memory_search`, Web UI) maximizes evidence recall across dates, projects, and multi-evidence facts without being blocked by strict auto-injection rules.
+  - **Hook auto-recall** (IDE/CLI hooks) stays conservative so generic coding questions never get polluted with unrelated memories.
+- **Reversible by design**: Soft retraction marks entries inactive in-place (never deletes lines), previews downstream impact first, and supports one-click restore directly from **Memories → Retracted** or **Settings**.
+- **Four independent opt-in boundaries**: Continuous session capture, LLM distillation, Git auto-backup, and local ONNX embeddings all default to **off** on new vaults.
+
+---
+
+## 60-Second Quick Start
+
+Install the lightweight core (zero heavy ML dependencies) in a virtual environment:
 
 ```sh
 python -m pip install --no-deps .
-vault="$HOME/MemCore"
-memcore init --vault "$vault" --non-interactive
-memcore onboard --vault "$vault" --dry-run --verify-recall --print-mcp
-memcore doctor --vault "$vault" --no-daemon
 ```
 
-The preview checks all three hooks against a synthetic fact in a temporary vault. Review the interpreter and paths. To connect one client, run `memcore onboard --vault "$vault" --clients codex --scheduler none`, restart the client and check hook trust.
+### 1. Create a vault and save your first memory (zero LLM)
 
-Run these separately as needed. The dashboard and MCP server each occupy a foreground process.
+When installed, MemCore defaults to `~/MemCore` (override anytime with `--vault` or `MEMCORE_VAULT`):
 
 ```sh
-memcore ui --vault "$vault" --no-daemon
-memcore mcp --vault "$vault" --no-daemon
-memcore import --vault "$vault" --sources claude,codex --since-days 7
+memcore setup --vault "$HOME/MemCore" --non-interactive \
+  --first-memory "Prefer concise, evidence-backed answers and reversible commits" \
+  --first-title "Working style" --first-type preference
 ```
 
-Keep the dashboard's single-use loopback URL private. MCP uses stdio. Get the client configuration from `--print-mcp`. Import reads the selected local history for preview. Only `--apply` with explicit model authorization can extract memories and advance shared cursors. It leaves ongoing collection settings unchanged.
+### 2. Remember and search from the terminal
 
-## Storage and retrieval
+```sh
+memcore remember "Always run tests in an isolated temp directory" \
+  --title "Test isolation" --type hard_constraint --entity atlas_db --vault "$HOME/MemCore" --no-daemon
 
-Markdown is the source of truth for the profile and dated observations in `PROFILE.md` and `observations/`. Structured state in `state/` also drives the generated `working.md`. The full-text and vector index in `.index/index.sqlite` can be rebuilt. Reindexing cannot restore the cursors, runs and recall logs in `.index/runtime.sqlite`.
+memcore search "isolated temp directory" --vault "$HOME/MemCore" --no-daemon
+```
 
-Layers 0–5 check privacy and context, retrieve BM25, entity and workspace matches, and optionally combine them with vector results from a local ONNX service (embed-daemon). Policy filtering precedes optional reranking and deduplication. The core works with full-text search alone. Inspect a decision with `memcore explain "query" --vault "$vault" --no-daemon`.
+Every CLI command prints clean human-readable output by default (use `--lang en|zh` to choose display language) and supports `--json` for scripts and agents.
 
-## Permissions and privacy
+### 3. Open the local Web UI
 
-New vaults start with four capabilities disabled. Check `state/memcore.toml` before migrating older vaults. Existing settings persist by default. Avoid `init --force` for permission changes because it also resets the profile and working document.
+```sh
+memcore ui --vault "$HOME/MemCore" --no-daemon
+```
 
-| Capability | Explicit grant |
-| --- | --- |
-| Embeddings | Choose `--model-source offline --model-dir DIR` or a network source, `hf` or `mirror` |
-| Ongoing collection | `--enable-ingest --sources claude,codex` starts now unless given a timezone-aware `--start-after` |
-| Model extraction | `--enable-llm --llm-base-url URL --llm-model NAME` allows filtered content to reach that endpoint. Configure only the environment variable or credential service name |
-| Git backup | For an existing repository, grant `--enable-git`, `--git-auto-commit` and `--git-auto-push` separately |
+Browse and search all memories, expand **Debug** to compare **Explicit search** vs **Hook preview**, review and edit your profile (`§1, §3–§7`) and current focus, check verified AI client hooks in **Settings**, or safely retract and restore records right from **Memories**.
 
-Collection compares individual message times against the inclusive start time. A user turn containing `#私密`, `#不记`, `别记这轮` or `不要记这轮` opts out of MemCore recall and retention. Replies stay excluded until the next user message. This cannot change client logging, provider retention or existing backups.
+---
 
-## Optional embeddings and platform support
+## Architecture
+
+```mermaid
+flowchart LR
+    U[You / CLI / Web UI] -->|remember / edit / forget| MD["Markdown SSOT<br/>PROFILE.md · working.md · observations/"]
+    MD -->|FourStepCommitter + WAL=0B| IDX[".index/index.sqlite<br/>FTS5 + optional BGE vectors"]
+    IDX --> RET["Dual-Mode Retrieval<br/>Explicit Search · Hook Auto-Recall"]
+    RET --> UI["Local Workbench<br/>127.0.0.1 + strict CSP"]
+    RET --> MCP["MCP Server (stdio)<br/>Antigravity · Claude · Codex"]
+    RET --> HOOK["Lightweight Hooks<br/>< 25ms cold start"]
+```
+
+- **Markdown SSOT**: `PROFILE.md` (human-verified core profile `§1–§7`, private protocol `§8`, pending proposals `§9`), `working.md` (active focus), and `observations/YYYY-MM-DD.md` (immutable `mem_id`, bi-temporal status, provenance).
+- **Dual SQLite isolation**: `.index/index.sqlite` (rebuildable FTS5 + vector index, truncated to `WAL=0B` after sync) is separated from `.index/runtime.sqlite` (cursors, run logs, recall metrics, dedup windows).
+
+---
+
+## Connecting AI Coding Agents
+
+Preview hook wiring and run a synthetic sandbox recall test without touching your real vault:
+
+```sh
+memcore onboard --vault "$HOME/MemCore" --dry-run --verify-recall --print-mcp
+```
+
+Connect one or more clients (`antigravity`, `claude`, `codex`):
+
+```sh
+memcore onboard --vault "$HOME/MemCore" --clients codex,claude --scheduler none
+```
+
+- **MCP server (stdio)**: Run `memcore mcp --vault "$HOME/MemCore"` (generate the exact client JSON snippet with `memcore onboard --vault "$HOME/MemCore" --dry-run --print-mcp --json`).
+- **Diagnostics**: Check index health, permissions, and hook alignment anytime with `memcore doctor --vault "$HOME/MemCore" --no-daemon`.
+
+---
+
+## Optional Local Semantic Search (ONNX BGE)
+
+The core package works out of the box with FTS5 lexical search. Add local hybrid vector search (zero cloud calls) with the `[daemon]` extra:
 
 ```sh
 python -m pip install ".[daemon]"
-memcore init --vault "$vault" --model-source offline --model-dir ./model
-memcore daemon --vault "$vault"
+memcore init --vault "$HOME/MemCore" --model-source offline --model-dir ./bge-model
+memcore daemon --vault "$HOME/MemCore"
 ```
 
-The installer checks both `model_quantized.onnx` and `tokenizer.json` for Xenova's `bge-small-zh-v1.5` against a [pinned SHA256 manifest](src/memcore/onboarding/models.py). Offline `--allow-custom-model` bypasses those pins. Plugins run with your account privileges. Review the code, declare the plugin and approve its entry point and source digest locally.
+The model installer verifies `model_quantized.onnx` and `tokenizer.json` for `bge-small-zh-v1.5` against pinned SHA-256 checksums (`--model-source hf` or `mirror` for online download, or `--allow-custom-model` for custom local BGE models).
 
-CI covers core imports, unit tests, IPC and scheduler templates on macOS, Linux and Windows. The workflow also checks core and daemon installs of the same wheel outside the checkout. Native launchd, systemd user and Windows Task Scheduler templates still need host testing. `--scheduler install` writes files without registering or starting tasks. Authenticated TCP loopback cannot isolate other processes running as the same user.
+---
+
+## Privacy & Explicit Authorization
+
+New vaults start with all four optional capabilities disabled in `state/memcore.toml`:
+
+| Capability | Default | How to enable explicitly |
+| --- | --- | --- |
+| Local Embeddings | Off | `--model-source offline --model-dir DIR` (or `hf` / `mirror`) |
+| Continuous Capture | Off | `--enable-ingest --sources claude,codex` (starts from now unless `--start-after` is set) |
+| LLM Distillation | Off | `--enable-llm --llm-base-url URL --llm-model NAME` (reads API key only from named env var or OS keychain) |
+| Git Auto-Backup | Off | `--enable-git --git-auto-commit` (and optionally `--git-auto-push`) |
+
+- **Privacy skip phrases**: Any turn or input containing `#私密`, `#不记`, `别记这轮`, or `不要记这轮` is excluded from retrieval and persistence.
+- **One-time history import**: `memcore import --vault "$HOME/MemCore" --sources claude,codex --since-days 7` defaults to a read-only preview; only `--apply` with an authorized LLM extracts memories and advances cursors.
+- **Local Web UI security**: Binds exclusively to `127.0.0.1:0`, validates `Host`/`Origin`/`Sec-Fetch-Site`, exchanges a single-use launch token scrubbed via `history.replaceState`, auto-shuts down after idle timeout, and serves only whitelisted sanitized diagnostics.
+
+---
+
+## Development & Contributing
+
+- **Python tests**: `python -B -m unittest discover -s tests/unit`
+- **Frontend workbench (`ui/`)**: Node.js is only needed when editing `ui/src/`. Run `cd ui && npm ci && npm run typecheck && npm run build` to regenerate the deterministic 3-file bundle in `src/memcore/ui/static/`.
+- **Platform CI**: Tested across macOS, Linux, and Windows on Python 3.11–3.14 (core-only wheel + `[daemon]` wheel installed outside the source tree, plus an independent frontend build & security scan job).

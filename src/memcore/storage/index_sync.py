@@ -20,11 +20,44 @@ from memcore.storage.index_db import (
     set_index_meta,
     write_index_rev,
 )
-from memcore.storage.obs_parser import ObservationChunk, parse_observation_file
+from memcore.storage.obs_parser import ObservationChunk, unique_observations
 
 
 def _entity_list(entity_ids: str) -> list[str]:
     return [e.strip() for e in str(entity_ids or "").split(",") if e.strip()]
+
+
+def _missing_count(conn):
+    return str(conn.execute(
+        "SELECT count(*) FROM chunks WHERE status='active' AND "
+        "(vec IS NULL OR dim IS NULL OR length(vec) != dim * 4)"
+    ).fetchone()[0])
+
+
+def _sync_fts(conn, active, active_ids, rowids, duplicates, stale, updates):
+    def insert(rows):
+        conn.executemany("INSERT INTO chunks_fts(mem_id, doc_date, tokens) VALUES (?, ?, ?)",
+                         ((c.mem_id, c.doc_date, tokenize_for_fts(c.searchable_text)) for c in rows))
+
+    def valid():
+        total, distinct = conn.execute("SELECT count(*), count(DISTINCT mem_id) FROM chunks_fts").fetchone()
+        return total == distinct == len(active_ids) and all(
+            mid in active_ids for mid, in conn.execute("SELECT mem_id FROM chunks_fts"))
+
+    if not rowids or duplicates or len(stale) + len(updates) > max(512, len(active) // 2):
+        if rowids:
+            conn.execute("DELETE FROM chunks_fts")
+        insert(active)
+    else:
+        changed = stale + [c.mem_id for c in updates]
+        conn.executemany("DELETE FROM chunks_fts WHERE rowid = ?",
+                         ((rid,) for mid in changed for rid in rowids.get(mid, ())))
+        insert(updates)
+    if not valid():
+        conn.execute("DELETE FROM chunks_fts")
+        insert(active)
+        if not valid():
+            raise RuntimeError("FTS active ID invariant failed")
 
 
 @vault_clock
@@ -44,11 +77,7 @@ def sync_index_db(
     tag_override = embed_model_tag
     identity = resolve_identity(paths, use_daemon, effective_sock, tag_override, expected_identity)
     embed_model_tag, fp = identity
-    all_chunks: list[ObservationChunk] = []
-    if paths.observations_dir.is_dir():
-        for p in sorted(paths.observations_dir.glob("*.md")):
-            all_chunks.extend(parse_observation_file(p, paths.root, include_inactive=True))
-
+    all_chunks = list(unique_observations(paths))
     active_chunks = [c for c in all_chunks if c.status == "active"]
     inactive_chunks = [c for c in all_chunks if c.status != "active"]
 
@@ -73,7 +102,7 @@ def sync_index_db(
                    superseded_by, valid_from, valid_until, retracted_at, dim, vec
             FROM chunks
             """
-        ).fetchall():
+        ):
             mid = str(row[0])
             meta_tuple = tuple(str(x or "") for x in row[1:16])
             dim, vec = row[16], row[17]
@@ -82,12 +111,15 @@ def sync_index_db(
             if not model_changed and vec is not None and dim is not None and chash not in existing_by_hash:
                 existing_by_hash[chash] = (int(dim), vec)
 
-        existing_fts_ids = {str(r[0]) for r in conn.execute("SELECT mem_id FROM chunks_fts").fetchall()}
+        existing_fts_rowids: dict[str, list[int]] = {}
+        for rid, mid in conn.execute("SELECT rowid, mem_id FROM chunks_fts"):
+            existing_fts_rowids.setdefault(mid, []).append(rid)
+        has_dup_fts = any(len(rids) > 1 for rids in existing_fts_rowids.values())
 
         current_ids = {c.mem_id for c in all_chunks}
         active_ids = {c.mem_id for c in active_chunks}
         stale_ids = [mid for mid in existing_by_id if mid not in current_ids]
-        stale_fts_ids = [mid for mid in existing_fts_ids if mid not in active_ids]
+        stale_fts_ids = [mid for mid in existing_fts_rowids if mid not in active_ids]
 
         to_embed: list[ObservationChunk] = []
         resolved: dict[str, tuple[int | None, bytes | None]] = {}
@@ -133,7 +165,7 @@ def sync_index_db(
             resolve_identity(paths, True, effective_sock, tag_override, identity)
         ts = now_shanghai_str()
         chunks_to_upsert: list[ObservationChunk] = []
-        fts_to_upsert: list[tuple[str, str, str]] = []
+        fts_to_upsert: list[ObservationChunk] = []
         for c in all_chunks:
             _, vec_val = resolved[c.mem_id]
             prev = existing_by_id.get(c.mem_id)
@@ -157,71 +189,55 @@ def sync_index_db(
                 or prev[0][8] != c.content_hash
                 or prev[0][5] != c.title
                 or prev[0][6] != c.fact
-                or c.mem_id not in existing_fts_ids
+                or c.mem_id not in existing_fts_rowids
             ):
-                fts_to_upsert.append((c.mem_id, c.doc_date, tokenize_for_fts(c.searchable_text)))
+                fts_to_upsert.append(c)
 
         prev_ssot_meta = get_index_meta(conn, "ssot_rev", "0")
         ssot_changed = ssot_rev is not None and str(ssot_rev) != prev_ssot_meta
         cur_index_rev = max(int(get_index_meta(conn, "index_rev", "0") or "0"), read_index_rev(paths.index_rev_file))
-        mutated = bool(stale_ids or stale_fts_ids or chunks_to_upsert or fts_to_upsert or model_changed or ssot_changed
+        missing = _missing_count(conn)
+        mutated = bool(has_dup_fts or get_index_meta(conn, "unembedded_active_count") != missing
+                       or stale_ids or stale_fts_ids or chunks_to_upsert or fts_to_upsert or model_changed or ssot_changed
                        or fp != previous.fingerprint)
 
         if mutated or force_rev_bump or cur_index_rev == 0:
-            for mid in stale_ids:
-                conn.execute("DELETE FROM chunks WHERE mem_id = ?", (mid,))
-                conn.execute("DELETE FROM chunks_fts WHERE mem_id = ?", (mid,))
-                conn.execute("DELETE FROM memory_links WHERE mem_id = ?", (mid,))
-            for mid in stale_fts_ids:
-                conn.execute("DELETE FROM chunks_fts WHERE mem_id = ?", (mid,))
-            for c in chunks_to_upsert:
-                dim_val, vec_val = resolved[c.mem_id]
-                conn.execute(
-                    """
-                    INSERT INTO chunks(
-                        mem_id, doc_path, doc_date, section, memory_type, status,
-                        title, fact, inference, content_hash, source_span, entity_ids,
-                        superseded_by, valid_from, valid_until, retracted_at,
-                        embed_model, dim, vec, updated_at
-                    )
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                    ON CONFLICT(mem_id) DO UPDATE SET
-                        doc_path=excluded.doc_path, doc_date=excluded.doc_date,
-                        section=excluded.section, memory_type=excluded.memory_type,
-                        status=excluded.status, title=excluded.title, fact=excluded.fact,
-                        inference=excluded.inference, content_hash=excluded.content_hash,
-                        source_span=excluded.source_span, entity_ids=excluded.entity_ids,
-                        superseded_by=excluded.superseded_by, valid_from=excluded.valid_from,
-                        valid_until=excluded.valid_until, retracted_at=excluded.retracted_at,
-                        embed_model=excluded.embed_model, dim=excluded.dim,
-                        vec=excluded.vec, updated_at=excluded.updated_at
-                    """,
-                    (
-                        c.mem_id, c.doc_path, c.doc_date, c.section, c.memory_type, c.status,
-                        c.title, c.fact, c.inference, c.content_hash, c.source_span, c.entity_ids,
-                        c.superseded_by, c.valid_from, c.valid_until, c.retracted_at,
-                        embed_model_tag if vec_val is not None else "", dim_val, vec_val, ts,
-                    ),
+            conn.executemany("DELETE FROM chunks WHERE mem_id = ?", ((mid,) for mid in stale_ids))
+            conn.executemany(
+                """
+                INSERT INTO chunks(
+                    mem_id, doc_path, doc_date, section, memory_type, status,
+                    title, fact, inference, content_hash, source_span, entity_ids,
+                    superseded_by, valid_from, valid_until, retracted_at,
+                    embed_model, dim, vec, updated_at
                 )
-                conn.execute("DELETE FROM memory_links WHERE mem_id = ?", (c.mem_id,))
-                for eid in _entity_list(c.entity_ids):
-                    conn.execute(
-                        "INSERT OR IGNORE INTO memory_links(mem_id, entity_id) VALUES (?, ?)",
-                        (c.mem_id, eid),
-                    )
-            for mid, d_date, toks in fts_to_upsert:
-                conn.execute("DELETE FROM chunks_fts WHERE mem_id = ?", (mid,))
-                conn.execute("INSERT INTO chunks_fts(mem_id, doc_date, tokens) VALUES (?, ?, ?)", (mid, d_date, toks))
-
-            fts_count = conn.execute("SELECT count(*) FROM chunks_fts").fetchone()[0]
-            if fts_count != len(active_chunks):
-                conn.execute("DELETE FROM chunks_fts")
-                for c in active_chunks:
-                    conn.execute(
-                        "INSERT INTO chunks_fts(mem_id, doc_date, tokens) VALUES (?, ?, ?)",
-                        (c.mem_id, c.doc_date, tokenize_for_fts(c.searchable_text)),
-                    )
-
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(mem_id) DO UPDATE SET
+                    doc_path=excluded.doc_path, doc_date=excluded.doc_date,
+                    section=excluded.section, memory_type=excluded.memory_type,
+                    status=excluded.status, title=excluded.title, fact=excluded.fact,
+                    inference=excluded.inference, content_hash=excluded.content_hash,
+                    source_span=excluded.source_span, entity_ids=excluded.entity_ids,
+                    superseded_by=excluded.superseded_by, valid_from=excluded.valid_from,
+                    valid_until=excluded.valid_until, retracted_at=excluded.retracted_at,
+                    embed_model=excluded.embed_model, dim=excluded.dim,
+                    vec=excluded.vec, updated_at=excluded.updated_at
+                """,
+                ((
+                    c.mem_id, c.doc_path, c.doc_date, c.section, c.memory_type, c.status,
+                    c.title, c.fact, c.inference, c.content_hash, c.source_span, c.entity_ids,
+                    c.superseded_by, c.valid_from, c.valid_until, c.retracted_at,
+                    embed_model_tag if resolved[c.mem_id][1] is not None else "", *resolved[c.mem_id], ts,
+                ) for c in chunks_to_upsert),
+            )
+            conn.executemany("DELETE FROM memory_links WHERE mem_id = ?",
+                             ((mid,) for mid in stale_ids + [c.mem_id for c in chunks_to_upsert]))
+            conn.executemany("INSERT OR IGNORE INTO memory_links(mem_id, entity_id) VALUES (?, ?)",
+                             ((c.mem_id, eid) for c in chunks_to_upsert for eid in _entity_list(c.entity_ids)))
+            _sync_fts(conn, active_chunks, active_ids, existing_fts_rowids, has_dup_fts, stale_fts_ids, fts_to_upsert)
+            if stale_ids or chunks_to_upsert:
+                missing = _missing_count(conn)
+            set_index_meta(conn, "unembedded_active_count", missing)
             set_index_meta(conn, "embed_model_tag", embed_model_tag)
             set_index_meta(conn, "embed_model_fingerprint", fp)
             if ssot_rev is not None:

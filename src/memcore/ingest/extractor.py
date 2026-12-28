@@ -7,6 +7,7 @@ import re
 from dataclasses import dataclass, field
 from typing import Any
 
+from memcore.ingest.redact import redact_sensitive_text
 from memcore.ingest.slicer import SessionSlice
 from memcore.providers.llm import LLMProvider, LLMProviderError
 
@@ -74,7 +75,8 @@ def compact_working_for_stage1(working_state: Any, max_bytes: int = 4000) -> str
     ordered = sorted(items, key=lambda x: (1 if x.pinned else 0, x.updated_at, x.item_id), reverse=True)
     out: list[dict[str, Any]] = []
     for it in ordered:
-        summary = it.summary.strip()
+        # Truncation can discard a header name while retaining its sensitive value.
+        summary = redact_sensitive_text(it.summary).strip()
         if len(summary) > 140:
             summary = "…" + summary[-139:].lstrip()
         entry: dict[str, Any] = {"id": it.item_id, "sec": it.section, "topic": it.topic, "summary": summary}

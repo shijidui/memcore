@@ -26,6 +26,7 @@ from memcore.config import (
 )
 from memcore.model_identity import Identity, guard_ingest
 from memcore.storage.index_db import get_index_meta, sync_index_db
+from memcore.storage.obs_parser import unique_observations
 from memcore.storage.locks import FileSnapshotGuard, VaultWriteLock
 
 
@@ -179,6 +180,9 @@ class FourStepCommitter:
                     git_result["git"] = skipped
 
             ssot_writes = dict(ssot_writes or {})
+
+            for _ in unique_observations(self.paths, ssot_writes):
+                pass
 
             # Step 1: Atomic SSOT writes + ssot.rev bump
             cur_ssot = read_ssot_rev(self.paths)

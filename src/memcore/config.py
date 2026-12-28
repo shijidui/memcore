@@ -100,7 +100,7 @@ def prefix_from_client(client: str) -> str:
 
 
 def resolve_vault_dir(vault_dir: Path | str | None = None) -> Path:
-    """Explicit path, environment, checkout, then current directory."""
+    """Explicit path, environment, source checkout, or ~/MemCore when installed."""
     if vault_dir is not None and str(vault_dir).strip():
         return Path(vault_dir).expanduser().resolve()
 
@@ -112,7 +112,9 @@ def resolve_vault_dir(vault_dir: Path | str | None = None) -> Path:
     repo_candidate = Path(__file__).resolve().parents[2]
     if (repo_candidate / "observations").is_dir() or (repo_candidate / "state").is_dir():
         return repo_candidate
-    return Path.cwd().resolve()
+    if (repo_candidate / "pyproject.toml").is_file() and (repo_candidate / "src" / "memcore").is_dir():
+        return Path.cwd().resolve()
+    return (Path.home() / "MemCore").resolve()
 
 
 @dataclass(frozen=True)

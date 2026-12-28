@@ -6,7 +6,7 @@ import unittest
 from datetime import datetime, timedelta
 
 from memcore.config import SHANGHAI_TZ, VaultPaths
-from memcore.doctor import check_nightly_runs, check_recall_logs
+from memcore.doctor import check_hook_errors, check_nightly_runs, check_recall_logs
 
 
 class PersonalDoctor(unittest.TestCase):
@@ -51,6 +51,46 @@ class PersonalDoctor(unittest.TestCase):
         self.assertNotIn("private", msg)
         self.assertEqual(check_recall_logs(self.v, fb_warn=.2)[0], "PASS")
 
+    def test_recall_warn_preserves_window_and_shows_recent_activity(self):
+        db = self.logs([(self.stamp(2), "hybrid", 230, 1), (self.stamp(), "skipped", 500, 0)])
+        status, detail = check_recall_logs(self.v)
+        self.assertEqual(status, "WARN")
+        self.assertIn("p95=230.0ms", detail)
+        self.assertIn("recent_1d_active=0 recent_1d_p95=N/A", detail)
+        db.execute("INSERT INTO recall_logs VALUES (?, 'bm25_fallback', 12, 1)", (self.stamp(),))
+        db.commit()
+        status, detail = check_recall_logs(self.v)
+        self.assertEqual(status, "WARN")
+        self.assertIn("recent_1d_active=1 recent_1d_p95=12.0ms recent_1d_fallback=1", detail)
+        self.assertNotIn("recent_1d", check_recall_logs(self.v, days=1)[1])
+
+    def test_hook_error_window(self):
+        db = self.logs([])
+        db.execute("CREATE TABLE hook_errors(ts,client,error_type)")
+        db.executemany("INSERT INTO hook_errors VALUES (?, 'codex', 'TestError')",
+                       [(self.stamp(d),) for d in (8, 2, -1)])
+        db.commit()
+        status, detail = check_hook_errors(self.v)
+        self.assertEqual(status, "WARN")
+        self.assertIn("7d_errors=1", detail)
+        self.assertIn("recent_1d_errors=0", detail)
+        self.assertEqual(check_hook_errors(self.v, days=1), ("PASS", "1d_errors=0"))
+        db.execute("INSERT INTO hook_errors VALUES (?, 'codex', 'TestError')", (self.stamp(),))
+        db.commit()
+        status2, detail2 = check_hook_errors(self.v)
+        self.assertIn("recent_1d_errors=1", detail2)
+        self.assertIn("1d_errors=1", check_hook_errors(self.v, days=1)[1])
+        from memcore.ui.views_ui import sanitize_doctor_checks
+        sanitized = sanitize_doctor_checks([("hook-errors", status2, detail2)])[0]
+        self.assertEqual(sanitized["metrics"], {"7d_errors": 2, "recent_1d_errors": 1})
+        self.assertNotIn("TestError", str(sanitized))
+
+    def test_hook_error_schema_failure_is_not_legacy(self):
+        db = self.logs([])
+        self.assertEqual(check_hook_errors(self.v)[0], "PASS")
+        db.execute("CREATE TABLE hook_errors(ts)")
+        self.assertEqual(check_hook_errors(self.v), ("WARN", "hook_errors read failed"))
+
     def test_inactive(self):
         self.logs([(self.stamp(), "skipped", 1, 0)])
         self.assertIn("active=0 skipped=1", check_recall_logs(self.v)[1])
@@ -65,6 +105,7 @@ class PersonalDoctor(unittest.TestCase):
         self.assertIn("7d_rows=0 active=0", check_recall_logs(self.v)[1])
         db.execute("BEGIN EXCLUSIVE")
         self.assertEqual(check_recall_logs(self.v), ("WARN", "recall_logs lock timeout"))
+        self.assertEqual(check_hook_errors(self.v), ("WARN", "hook_errors lock timeout"))
 
     def test_locked_cli(self):
         db = self.logs([])

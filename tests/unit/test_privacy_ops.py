@@ -9,7 +9,7 @@ from unittest.mock import patch
 from memcore.config import VaultPaths
 from memcore.collectors.codex_dsh import scan_codex
 from memcore.ops.git_sync import git_sync_vault
-from memcore.ops.forget_undo import forget_memory, undo_transaction
+from memcore.ops.forget_undo import forget_memory, inspect_forget_impact, undo_transaction
 from memcore.ingest.reconciler import _mark_mem_id_superseded
 from memcore.providers.llm import OpenAICompatibleProvider
 from memcore.retrieval.pipeline import run_session_hook_recall_v4
@@ -121,6 +121,111 @@ class PrivacyOps(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "conflict"):
             undo_transaction(self.v, tx["tx_id"], use_daemon=False)
         self.assertIn("manual", self.doc.read_text())
+
+    def test_forget_quoted_status_is_not_a_retraction(self):
+        original = self.doc.read_text().replace("status=active", 'status=active reason="was status=retracted"')
+        self.doc.write_text(original)
+        sync_index_db(self.v, use_daemon=False)
+        tx = forget_memory(self.v, "abc", use_daemon=False)
+        self.assertFalse(tx["already_retracted"])
+        with sqlite3.connect(self.v.index_db) as db:
+            self.assertEqual(db.execute("SELECT status FROM chunks").fetchall(), [("retracted",)])
+            self.assertFalse(db.execute("SELECT * FROM chunks_fts").fetchall())
+        db.close()
+        self.assertTrue(forget_memory(self.v, "abc", use_daemon=False)["already_retracted"])
+        undo_transaction(self.v, tx["tx_id"], use_daemon=False)
+        self.assertEqual(self.doc.read_text(), original)
+
+    def test_forget_rejects_overriding_continuation_before_commit(self):
+        original = self.doc.read_text().replace(" status=active", "") + "   <!-- mem:status=active -->\n"
+        self.doc.write_text(original)
+        sync_index_db(self.v, use_daemon=False)
+        rev = self.v.index_rev_file.read_bytes()
+        with self.assertRaisesRegex(ValueError, "retraction"):
+            forget_memory(self.v, "abc", use_daemon=False)
+        self.assertEqual(self.doc.read_text(), original)
+        self.assertEqual(self.v.index_rev_file.read_bytes(), rev)
+        self.assertFalse((self.v.state_dir / "undo_log.jsonl").exists())
+
+    def _snapshot(self):
+        paths = (self.doc, self.v.state_dir / "undo_log.jsonl", self.v.ssot_rev_file,
+                 self.v.index_db, self.v.index_rev_file, self.v.index_dir / "pending_batch.json")
+        return tuple(p.read_bytes() if p.exists() else None for p in paths)
+
+    def test_forget_ambiguous_identity(self):
+        for entry in (
+            'alpha <!-- mem:id=abc -->\n    <!-- mem:id=other -->',
+            'alpha <!-- mem:id=other -->\n    tail <!-- mem:id=abc -->',
+            'alpha <!-- mem:id=abc id=abc -->',
+            'alpha <!-- mem:id=abc id=other -->\n2. beta <!-- mem:id=abc -->',
+            'alpha <!-- mem:id=abc --> <!-- mem:ent=x -->',
+            'alpha <!-- mem:id=abc status=retracted -->\n2. beta <!-- mem:\n id=abc status=retracted -->',
+        ):
+            with self.subTest(entry=entry):
+                self.doc.write_text("## 今日样本\n1. " + entry)
+                before = self._snapshot()
+                for fn in (inspect_forget_impact, forget_memory):
+                    with self.assertRaisesRegex(ValueError, "Ambiguous mem_id"):
+                        fn(self.v, "abc")
+                self.assertEqual(before, self._snapshot())
+
+    def test_forget_continued_status_is_idempotent(self):
+        self.doc.write_text('## 今日样本\n1. alpha <!-- mem:id=abc -->\n   <!-- mem:status="retracted" -->')
+        sync_index_db(self.v, use_daemon=False)
+        before = self._snapshot()
+        self.assertTrue(forget_memory(self.v, "abc", use_daemon=False)["already_retracted"])
+        self.assertEqual(before, self._snapshot())
+
+    def test_forget_legacy_and_quoted_fields(self):
+        fields = 'id="abc" note="ok by=x status=active" format=csv ent="a status=retracted"'
+        for prefix in ("- ", "## 观察中\r\n- ", "## 今日样本\r\n1. alpha\r\n   "):
+            with self.subTest(prefix=prefix):
+                original = (prefix + 'tail <!-- mem:' + fields + ' reason="old id=abc" -->').encode()
+                self.doc.write_bytes(original)
+                sync_index_db(self.v, use_daemon=False)
+                self.assertEqual(inspect_forget_impact(self.v, "abc")["target"]["status"], "active")
+                tx = forget_memory(self.v, "abc", use_daemon=False)
+                self.assertIn(fields + " status=retracted", self.doc.read_text())
+                before = self._snapshot()
+                self.assertTrue(forget_memory(self.v, "abc", use_daemon=False)["already_retracted"])
+                self.assertEqual(before, self._snapshot())
+                undo_transaction(self.v, tx["tx_id"], use_daemon=False)
+                self.assertEqual(self.doc.read_bytes(), original)
+                before = self._snapshot()
+                self.assertTrue(undo_transaction(self.v, tx["tx_id"], use_daemon=False)["already_undone"])
+                self.assertEqual(before, self._snapshot())
+
+    def test_undo_rejects_new_continuation(self):
+        tx = forget_memory(self.v, "abc", use_daemon=False)
+        retracted = self.doc.read_bytes()
+        for tag in ("status=active", "status=retracted", "id=other"):
+            with self.subTest(tag=tag):
+                self.doc.write_bytes(retracted + f"   <!-- mem:{tag} -->".encode())
+                before = self._snapshot()
+                with self.assertRaises((RuntimeError, ValueError)):
+                    undo_transaction(self.v, tx["tx_id"], use_daemon=False)
+                self.assertEqual(before, self._snapshot())
+
+    def test_forget_unicode_line_boundaries(self):
+        original = "## 今日样本\u20281. alpha <!-- mem:id=abc -->\u20282. beta <!-- mem:id=b -->".encode()
+        self.doc.write_bytes(original)
+        sync_index_db(self.v, use_daemon=False)
+        tx = forget_memory(self.v, "abc", reason="one\u2028two", use_daemon=False)
+        with sqlite3.connect(self.v.index_db) as db:
+            self.assertEqual(db.execute("SELECT mem_id FROM chunks_fts").fetchall(), [("b",)])
+        db.close()
+        undo_transaction(self.v, tx["tx_id"], use_daemon=False)
+        self.assertEqual(self.doc.read_bytes(), original)
+
+    def test_forget_empty_entry_and_unclosed_quote(self):
+        for body in ('<!-- mem:id=abc -->', 'alpha <!-- mem:id=abc reason="open -->'):
+            with self.subTest(body=body):
+                self.doc.write_text("## 今日样本\n1. " + body)
+                sync_index_db(self.v, use_daemon=False)
+                before = self._snapshot()
+                with self.assertRaises(ValueError):
+                    forget_memory(self.v, "abc", use_daemon=False)
+                self.assertEqual(before, self._snapshot())
 
     def test_reason_roundtrip(self):
         reason = 'A > B -- "why"\nnext'

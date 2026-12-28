@@ -231,7 +231,7 @@ class ExportTests(unittest.TestCase):
 
     def test_release_files_and_version(self):
         self.assertEqual(memcore.__version__, SOURCE_VERSION)
-        self.assertEqual(SOURCE_VERSION, "0.5.0")
+        self.assertEqual(SOURCE_VERSION, "0.6.0")
         if not (ROOT / "pyproject.toml").is_file():
             self.assertEqual(metadata.version("memcore"), SOURCE_VERSION)
             self.assertTrue(metadata.metadata("memcore").get_payload().strip())

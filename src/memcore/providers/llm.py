@@ -9,13 +9,14 @@ from __future__ import annotations
 
 from memcore.timeutil import now_local
 
+import http.client
 import json
 import ipaddress
 from urllib.parse import urlsplit
 
 from memcore.platform.keyring import resolve_api_key
 from memcore.privacy import contains_private_turn
-from memcore.ingest.redact import redact_sensitive_text
+from memcore.ingest.redact import redact_prompt_content
 import os
 import socket
 import sqlite3
@@ -136,7 +137,7 @@ class OpenAICompatibleProvider:
         if not self.is_local:
             if any(contains_private_turn(m["content"]) for m in messages if m["role"] != "system"):
                 raise PreRequestBlockedError("private content blocked before request")
-            messages = [dict(m, content=redact_sensitive_text(m["content"])) for m in messages]
+            messages = [dict(m, content=redact_prompt_content(m["content"])) for m in messages]
         payload: dict[str, Any] = {
             "model": self.model,
             "messages": messages,
@@ -161,7 +162,7 @@ class OpenAICompatibleProvider:
                 raw = resp.read().decode("utf-8", errors="replace")
         except urllib.error.HTTPError as exc:
             raise LLMProviderError(f"LLM HTTP request failed: HTTP {exc.code}") from exc
-        except (urllib.error.URLError, TimeoutError, OSError) as exc:
+        except (urllib.error.URLError, TimeoutError, OSError, http.client.HTTPException) as exc:
             cause = type(getattr(exc, "reason", exc)).__name__
             raise LLMProviderError(f"LLM HTTP request failed: {type(exc).__name__}({cause})") from exc
 
@@ -239,7 +240,7 @@ def estimate_prompt_tokens(messages: list[dict[str, str]]) -> int:
     for message in messages:
         content = message["content"]
         size += 12 + len(message["role"]) + max(
-            len(content.encode()), len(redact_sensitive_text(content).encode())
+            len(content.encode()), len(redact_prompt_content(content).encode())
         )
     return size
 

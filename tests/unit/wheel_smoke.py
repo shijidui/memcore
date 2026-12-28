@@ -16,7 +16,7 @@ from memcore.version import SOURCE_VERSION
 site = Path(sysconfig.get_path("purelib")).resolve()
 assert site.name == "site-packages" and site.is_relative_to(Path(sys.prefix).resolve())
 assert Path(memcore.__file__).resolve() == site / "memcore" / "__init__.py"
-assert memcore.__version__ == SOURCE_VERSION == "0.5.0"
+assert memcore.__version__ == SOURCE_VERSION == "0.6.0"
 heavy = {"numpy", "onnxruntime", "tokenizers"}
 assert not heavy.intersection(sys.modules)
 """

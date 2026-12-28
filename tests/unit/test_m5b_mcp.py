@@ -6,6 +6,7 @@ import json
 import subprocess
 import sys
 import tempfile
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
@@ -14,6 +15,7 @@ from memcore.config import VaultPaths
 from memcore.hooks.cli import handle_hook_event
 from memcore.mcp import protocol, views
 from memcore.mcp.server import Server, Settings, parse_settings
+from memcore.search_uncertainty import assess_search_uncertainty
 from memcore.storage.index_db import sync_index_db
 from test_layout import PYTHON_ENV
 from test_m5b_tx_git import GitVaultFixture
@@ -130,9 +132,51 @@ class MCP(unittest.TestCase):
         replies = list(map(json.loads, proc.stdout.splitlines()))
         self.assertEqual([item["id"] for item in replies], [1, 2, 3, 4])
         self.assertFalse(replies[1]["result"]["isError"])
+        self.assertEqual(replies[1]["result"]["structuredContent"],
+                         {"hits": [], "uncertain": False, "uncertainty_reason": ""})
         self.assertEqual(replies[2]["result"]["structuredContent"]["added"], 1)
         self.assertIn(b"memcore.mcp.server", proc.stderr)
         self.assertNotRegex(proc.stderr, rb"\|\s*(numpy|onnxruntime|tokenizers|socketserver)\b")
+
+    def test_warning_uses_only_verified_page(self):
+        self.doc.write_text("## 今日样本\n1. Atlas v2.40 <!-- mem:id=a -->\n"
+                            "2. Atlas v2.4 canary <!-- mem:id=b -->\n", encoding="utf-8")
+        raw = dict(hits=[dict(mem_id=mid, evidence_tier="anchor", raw_bm25_norm=1) for mid in "ab"],
+                   mode="bm25_fallback", trace=dict(policy="private"))
+        with patch.object(views, "retrieve_v4", return_value=raw) as retrieve:
+            first = tool(self.server, "search", query="Atlas v2.4", top_k=1)
+            retrieve.assert_called_once()
+            self.assertEqual(set(first), {"hits", "uncertain", "uncertainty_reason"})
+            self.assertTrue(first["uncertain"])
+            self.assertEqual(first["uncertainty_reason"], "unmatched_identifier")
+            both = tool(self.server, "search", query="Atlas v2.4", top_k=3, include_trace=True)
+            self.assertEqual([h["mem_id"] for h in both["hits"]], ["a", "b"])
+            self.assertEqual((both["uncertain"], both["uncertainty_reason"]), (False, ""))
+            self.assertEqual(both["trace"], {"mode": "bm25_fallback"})
+            self.doc.write_text(self.doc.read_text(encoding="utf-8").replace(
+                "id=b", "id=b status=retracted at=2030-01-02"), encoding="utf-8")
+            after = tool(self.server, "search", query="Atlas v2.4", top_k=3)
+            self.assertEqual(after, first)
+            for key in ("canary", "evidence_tier", "raw_bm25_norm", "private"):
+                self.assertNotIn(key, str(after))
+
+    def test_weak_warning_without_public_trace(self):
+        hit = dict(mem_id="m1", evidence_tier="anchor")
+        raw = dict(hits=[hit])
+        with patch.object(views, "retrieve_v4", return_value=raw):
+            for trace in (False, True):
+                data = tool(self.server, "search", query="unrelated words", include_trace=trace)
+                self.assertEqual((data["uncertain"], data["uncertainty_reason"]), (True, "weak_grounding"))
+            raw.update(trace=None, query_tokens=["光伏"], policy_ctx=SimpleNamespace(query_entities=()))
+            self.assertFalse(tool(self.server, "search", query="unrelated words")["uncertain"])
+            raw.update(query_tokens=["unrelated"], policy_ctx=SimpleNamespace(query_entities=("kv",)))
+            self.assertFalse(tool(self.server, "search", query="unrelated words")["uncertain"])
+
+    def test_identifiers_require_one_row_and_preserve_boundaries(self):
+        hits = [dict(fact="BX-170 12号"), dict(fact="BX-170-A 2号")]
+        self.assertEqual(assess_search_uncertainty("BX-170 2号", hits), (True, "unmatched_identifier"))
+        hits.append(dict(fact="BX 170 2号"))
+        self.assertEqual(assess_search_uncertainty("BX-170 2号", hits), (False, ""))
 
     def test_policy_precedence_and_closed_failure(self):
         before = sorted(self.v.root.rglob("*"))
@@ -175,7 +219,12 @@ class MCP(unittest.TestCase):
         self.assertEqual(hit["doc_path"], "observations/" + self.doc.name)
         for st in ("retracted", "superseded"):
             self.doc.write_text(active.replace("ent=kv", f"ent=kv status={st} by=m2 at=2030-01-02"), encoding="utf-8")
-            self.assertTrue(views.retrieve_v4(QUERY, profile_dir=self.v.root, use_daemon=False)["hits"])
+            # MCP asks for explicit retrieval. Its raw index candidates must still exercise
+            # projection-time redaction, even though the default Hook already rejects them.
+            raw = views.retrieve_v4(QUERY, profile_dir=self.v.root, use_daemon=False, retrieval_mode="explicit")
+            self.assertTrue(raw["hits"])
+            self.assertEqual([item["mem_id"] for item in raw["hits"]], ["m1"])
+            self.assertEqual(views.retrieve_v4(QUERY, profile_dir=self.v.root, use_daemon=False)["hits"], [])
             data = tool(self.server, "search", query=QUERY, include_trace=True)
             self.assertEqual(data["hits"], [])
             self.assertNotIn("m1", str(data))
@@ -187,7 +236,8 @@ class MCP(unittest.TestCase):
         self.assertEqual(len(tool(self.server, "timeline", entity="kv", limit=0)["items"]), 1)
         with patch.object(views, "retrieve_v4", return_value={"hits": []}) as retrieve:
             tool(self.server, "search", query="x", cwd="project", top_k=99)
-            retrieve.assert_called_once_with("x", profile_dir=self.v.root, workspace_paths=["project"], top_k=10, use_daemon=False)
+            retrieve.assert_called_once_with("x", profile_dir=self.v.root, workspace_paths=["project"], top_k=10,
+                                             use_daemon=False, retrieval_mode="explicit")
 
     def test_retraction_all_surfaces(self):
         (self.v.state_dir / "rejected_proposals.json").write_text('{"rejected":["已拒绝"]}', encoding="utf-8")

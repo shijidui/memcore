@@ -40,6 +40,21 @@ class PolicyContext:
     sliding_entities: tuple[str, ...]
     matched_entities: tuple[str, ...]
     refilled_ids: tuple[str, ...] = ()
+    retrieval_mode: str = "hook"
+    cwd_unmatched: bool = False
+
+
+def resolve_scope(policy: PolicyContext) -> set[str]:
+    if policy.query_entities:
+        return set(policy.query_entities)
+    if policy.retrieval_mode == "explicit":
+        return set(policy.cwd_entities)
+    if policy.has_personal_or_decision:
+        return set()
+    return set(policy.cwd_entities or policy.sliding_entities)
+
+
+SCOPED_TYPES = ("hard_constraint", "project_decision")
 
 
 @dataclass(frozen=True)
@@ -64,8 +79,11 @@ def build_policy_context(
     registry: EntityRegistry | None = None,
     workspace_paths: Sequence[str] = (),
     sliding_entities: Sequence[str] = (),
+    retrieval_mode: str = "hook",
 ) -> PolicyContext:
     """Compute orthogonal Signal P and Signal E = query_ents ∪ cwd_ents ∪ sliding_ents."""
+    if retrieval_mode not in ("hook", "explicit"):
+        raise ValueError("invalid retrieval mode")
     q_ents = tuple(registry.match_text(query)) if registry is not None else ()
     c_ents = tuple(registry.match_workspace(workspace_paths)) if registry is not None else ()
     s_ents = tuple(dict.fromkeys(str(e).strip() for e in sliding_entities if str(e).strip()))
@@ -82,6 +100,8 @@ def build_policy_context(
         cwd_entities=c_ents,
         sliding_entities=s_ents,
         matched_entities=tuple(merged),
+        retrieval_mode=retrieval_mode,
+        cwd_unmatched=bool(any(str(w).strip() for w in workspace_paths) and not c_ents),
     )
 
 
@@ -121,6 +141,12 @@ def evaluate_candidate_policy(
     p_sig = policy_ctx.has_personal_or_decision
     e_set = set(policy_ctx.matched_entities)
     c_ents = {str(e).strip() for e in cand_entity_ids if str(e).strip()}
+    if policy_ctx.retrieval_mode == "explicit":
+        scope = resolve_scope(policy_ctx)
+        if scope and mtype in SCOPED_TYPES and c_ents and scope.isdisjoint(c_ents):
+            return PolicyDecision(False, "blocked:entity_mismatch", 0.0, 0.0)
+        decay = 0.9 + 0.1 * type_recency_decay("fact", doc_date, today)
+        return PolicyDecision(True, "allowed:explicit_search", decay, 1.0)
     ent_hit = bool(e_set and (c_ents & e_set))
 
     # Pure generic technical query (P=False and E=empty): block ALL types in <0.01ms!

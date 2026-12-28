@@ -24,6 +24,9 @@ def format_explain_report(query: str, cwd: str, result: dict[str, Any]) -> str:
         f"  skip_reason     : {result.get('skip_reason') or 'none'}",
     ]
     if pctx is not None:
+        lines.append(f"  retrieval_mode={pctx.retrieval_mode} cwd_unmatched={pctx.cwd_unmatched}")
+        if trace.get("daemon_protocol_mismatch"):
+            lines.append("  daemon_protocol_mismatch=True")
         lines.extend(
             [
                 f"  signal_P        : has_personal_or_decision={pctx.has_personal_or_decision} (emotion={pctx.has_emotion_signal})",
@@ -80,10 +83,11 @@ def run_explain(
     use_daemon: bool = True,
     use_reranker: bool = True,
     as_json: bool = False,
+    mode: str = "hook",
 ) -> str:
     ws = [cwd] if cwd else []
     res = retrieve_v4(
-        query=query,
+        query=query, retrieval_mode=mode,
         profile_dir=vault_dir,
         workspace_paths=ws,
         use_daemon=use_daemon,
@@ -95,6 +99,7 @@ def run_explain(
         if out.get("policy_ctx") is not None:
             pctx = out["policy_ctx"]
             out["policy_ctx"] = {
+                "retrieval_mode": pctx.retrieval_mode, "cwd_unmatched": pctx.cwd_unmatched,
                 "has_personal_or_decision": pctx.has_personal_or_decision,
                 "has_emotion_signal": pctx.has_emotion_signal,
                 "query_entities": list(pctx.query_entities),

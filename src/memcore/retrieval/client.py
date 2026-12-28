@@ -14,6 +14,7 @@ from typing import Any
 from memcore.platform.ipc import endpoint_path, exchange
 
 
+daemon_protocol_mismatch = ContextVar("daemon_protocol_mismatch", default=False)
 daemon_timeout = ContextVar("daemon_timeout", default=False)
 
 
@@ -146,11 +147,20 @@ def retrieve_via_daemon(
     use_reranker: bool = True,
     timeout: float = 0.5,
     index_conn=None,
+    retrieval_mode: str = "hook",
+    vec_route_k: int = 30,
+    coarse_k: int = 12,
+    refilled_limit: int = 30,
 ) -> dict[str, Any] | None:
     """Single-RPC V4 five-layer retrieval request (`op="retrieve"`)."""
+    daemon_protocol_mismatch.set(False)
     resp = daemon_rpc(
         {
             "op": "retrieve",
+            "retrieval_mode": retrieval_mode,
+            "vec_route_k": vec_route_k,
+            "coarse_k": coarse_k,
+            "refilled_limit": refilled_limit,
             "query": query,
             "bm25_scores": {k: [v[0], v[1]] for k, v in bm25_scores.items()},
             "policy_ctx": policy_ctx,
@@ -165,6 +175,9 @@ def retrieve_via_daemon(
         timeout=timeout,
     )
     if not resp or not resp.get("ok"):
+        return None
+    if retrieval_mode == "explicit" and resp.get("retrieval_mode_applied") != "explicit":
+        daemon_protocol_mismatch.set(True)
         return None
     if index_conn is not None and not _matches_query_index(index_conn, resp):
         return None

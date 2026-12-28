@@ -18,14 +18,15 @@ from pathlib import Path
 
 from memcore.config import HOOK_CAPABLE_CLIENTS, VaultPaths, connect_sqlite_ro, load_config, source_type_from_key
 from memcore.doctor_codex import check_codex_hooks_trust
-from memcore.doctor_recall import summarize_recall
+from memcore.doctor_recall import summarize_hook_errors, summarize_recall
 from memcore.doctor_runtime import check_runtime_surface
-from memcore.doctor_vault import check_git_backup, check_profile_freshness, check_working_md
+from memcore.doctor_vault import (
+    check_git_backup, check_profile_freshness, check_working_md,
+)
 from memcore.ops.permissions import check_vault_permissions
 from memcore.platform.ipc import endpoint_exists, endpoint_path
 from memcore.retrieval.client import health_via_daemon
-from memcore.storage.crash_protocol import read_ssot_rev
-from memcore.storage.index_db import get_index_meta, read_index_rev
+from memcore.doctor_index import check_sqlite_index, index_checks
 
 
 def check_embed_daemon(paths: VaultPaths) -> tuple[str, str]:
@@ -41,51 +42,6 @@ def check_embed_daemon(paths: VaultPaths) -> tuple[str, str]:
         f"model={resp.get('model')} dim={resp.get('dim')} matrix_chunks={resp.get('cached_chunks', 'n/a')} "
         f"index_rev={resp.get('index_rev', 'n/a')} reloads={resp.get('reload_count', 'n/a')} latency={dt_ms:.1f}ms",
     )
-
-
-def check_sqlite_index(paths: VaultPaths) -> tuple[str, str]:
-    if paths.index_db.is_file():
-        conn = connect_sqlite_ro(paths.index_db, timeout=1.0, busy_ms=500)
-        try:
-            ver = int(conn.execute("PRAGMA user_version").fetchone()[0] or 0)
-            active = conn.execute("SELECT count(*) FROM chunks WHERE status = 'active'").fetchone()[0]
-            inactive = conn.execute("SELECT count(*) FROM chunks WHERE status != 'active'").fetchone()[0]
-            unembedded = conn.execute(
-                "SELECT count(*) FROM chunks WHERE status = 'active' AND vec IS NULL"
-            ).fetchone()[0]
-            fts_cnt = conn.execute("SELECT count(*) FROM chunks_fts").fetchone()[0]
-            meta_rev = int(get_index_meta(conn, "index_rev", "0") or "0")
-            meta_ssot = int(get_index_meta(conn, "ssot_rev", "0") or "0")
-        finally:
-            conn.close()
-
-        file_rev = read_index_rev(paths.index_rev_file)
-        file_ssot = read_ssot_rev(paths)
-        wal_path = Path(str(paths.index_db) + "-wal")
-        wal_bytes = wal_path.stat().st_size if wal_path.is_file() else 0
-
-        detail = (
-            f"v{ver} active={active} inactive={inactive} unembedded={unembedded} "
-            f"fts={fts_cnt} index_rev={file_rev}/{meta_rev} ssot_rev={file_ssot}/{meta_ssot} wal={wal_bytes}B"
-        )
-        if unembedded > 0:
-            return "FAIL", detail
-        if fts_cnt != active or file_rev != meta_rev or file_ssot != meta_ssot or wal_bytes > 0:
-            return "WARN", detail
-        return "PASS", detail
-
-    if paths.legacy_db.is_file():
-        conn = connect_sqlite_ro(paths.legacy_db, timeout=1.0, busy_ms=500)
-        try:
-            total = conn.execute("SELECT count(*) FROM chunks").fetchone()[0]
-            unembedded = conn.execute("SELECT count(*) FROM chunks WHERE vec IS NULL").fetchone()[0]
-            fts_cnt = conn.execute("SELECT count(*) FROM chunks_fts").fetchone()[0]
-        finally:
-            conn.close()
-        msg = f"legacy memory.sqlite (run `memcore migrate-db`): chunks={total} unembedded={unembedded} fts={fts_cnt}"
-        return ("FAIL" if unembedded > 0 else "WARN"), msg
-
-    return "FAIL", f"missing both {paths.index_db} and {paths.legacy_db}"
 
 
 def _open_runtime_ro(paths: VaultPaths) -> sqlite3.Connection | None:
@@ -179,7 +135,7 @@ def check_recall_logs(
             return "WARN", "runtime db missing"
         try:
             rows = conn.execute(
-                "SELECT mode, elapsed_ms, hit_count FROM recall_logs WHERE ts BETWEEN ? AND ?", bounds
+                "SELECT mode, elapsed_ms, hit_count, ts FROM recall_logs WHERE ts BETWEEN ? AND ?", bounds
             ).fetchall()
         finally:
             conn.close()
@@ -192,29 +148,28 @@ def check_recall_logs(
         if "locked" in msg or "busy" in msg:
             return "WARN", "recall_logs lock timeout"
         return "WARN", "recall_logs read failed"
-    return summarize_recall(rows, days, p95_warn_ms, fb_warn)
+    recent = (now - timedelta(days=1)).strftime("%Y-%m-%d %H:%M:%S")
+    return summarize_recall(rows, days, p95_warn_ms, fb_warn, recent)
 
 
 def check_hook_errors(paths: VaultPaths, days: int = 7) -> tuple[str, str]:
-    conn = _open_runtime_ro(paths)
-    if conn is None:
-        return "PASS", "runtime db not initialized"
-    cutoff = (now_local() - timedelta(days=days)).strftime("%Y-%m-%d %H:%M:%S")
     try:
-        rows = conn.execute(
-            "SELECT client, error_type, count(*) FROM hook_errors WHERE ts >= ? GROUP BY client, error_type ORDER BY count(*) DESC",
-            (cutoff,),
-        ).fetchall()
-    except sqlite3.OperationalError:
-        return "PASS", "hook_errors table not present (legacy db)"
-    finally:
-        conn.close()
-
-    total = sum(int(r[2]) for r in rows)
-    if total > 0:
-        top = ", ".join(f"{r[0] or '?'}:{r[1]}x{r[2]}" for r in rows[:4])
-        return "WARN", f"7d_errors={total} ({top})"
-    return "PASS", "7d_errors=0"
+        conn = _open_runtime_ro(paths)
+        if conn is None:
+            return "PASS", "runtime db not initialized"
+        try:
+            return summarize_hook_errors(conn, now_local(), days)
+        finally:
+            conn.close()
+    except FileNotFoundError:
+        return "PASS", "runtime db not initialized"
+    except sqlite3.Error as exc:
+        msg = str(exc).lower()
+        if msg == "no such table: hook_errors":
+            return "PASS", "hook_errors table not present (legacy db)"
+        if "locked" in msg or "busy" in msg:
+            return "WARN", "hook_errors lock timeout"
+        return "WARN", "hook_errors read failed"
 
 
 def check_nightly_runs(paths: VaultPaths, stale_hours: float = 36.0) -> tuple[str, str]:
@@ -284,7 +239,7 @@ def run_doctor(
 
     results: list[tuple[str, str, str]] = [
         ("embed-daemon", *(check_embed_daemon(paths) if use_daemon else ("WARN", "skipped (--no-daemon)"))),
-        ("sqlite-index", *check_sqlite_index(paths)),
+        *index_checks(paths, use_daemon),
         ("cursors-backup", *runtime_check(check_cursors_backup)),
         ("client-mismatch", *runtime_check(check_client_mismatch)),
         ("codex-hooks-trust", *check_codex_hooks_trust(codex_dir=codex_dir)),

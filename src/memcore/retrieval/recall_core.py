@@ -3,9 +3,8 @@
 from __future__ import annotations
 
 from memcore.timeutil import vault_clock, now_local
-
 from memcore.privacy import privacy_policy
-from memcore.retrieval.visibility import safe_anchor, current_candidates, synchronized
+from memcore.retrieval.visibility import safe_anchor, current_candidates, synchronized, verified_hook_hits
 
 import array
 import hashlib
@@ -95,6 +94,7 @@ def recall_detailed(
     busy_ms: int = 120,
     exclude_ids: set[str] | None = None,
     use_daemon_search: bool | None = None,
+    *, for_hook: bool = False,
 ) -> tuple[list[RecallHit], str]:
     clean_q = extract_clean_query(query)
     if skip_query_reason(clean_q):
@@ -110,6 +110,16 @@ def recall_detailed(
     conn = open_index_ro(db_path, timeout=max(0.2, timeout), busy_ms=busy_ms)
     try:
         id_col, text_col, has_status = detect_chunk_columns(conn)
+        if for_hook and not (has_status and id_col == "mem_id"):
+            return [], "empty"  # Unmigrated cache cannot certify visibility.
+
+        def finish(scored, mode, pairs=None):
+            scored.sort(key=lambda item: item[0].fused, reverse=True)
+            hits = dedup_select(scored, top_k=top_k, daemon_dup_pairs=pairs)
+            if for_hook:
+                hits = verified_hook_hits(paths, conn, hits, legacy=True)
+            return hits, mode
+
         fts_id_col = "mem_id" if id_col == "mem_id" else "chunk_id"
         bm25_scores = _query_bm25(conn, fts_id_col, clean_q)
 
@@ -161,8 +171,7 @@ def recall_detailed(
                     )
                     if hit is not None:
                         scored_fast.append((hit, None, set(tokenize_for_fts(hit.text).split())))
-                scored_fast.sort(key=lambda item: item[0].fused, reverse=True)
-                return dedup_select(scored_fast, top_k=top_k, daemon_dup_pairs=dup_set), "hybrid"
+                return finish(scored_fast, "hybrid", dup_set)
 
         # A rejected matrix search must never be retried against unchecked vectors.
         q_vec = None
@@ -204,8 +213,7 @@ def recall_detailed(
                 )
                 if hit is not None:
                     scored_bm25.append((hit, None, set(tokenize_for_fts(hit.text).split())))
-            scored_bm25.sort(key=lambda item: item[0].fused, reverse=True)
-            return dedup_select(scored_bm25, top_k=top_k), "bm25_fallback"
+            return finish(scored_bm25, "bm25_fallback")
 
         if has_structured:
             raw_rows2 = conn.execute(
@@ -236,16 +244,9 @@ def recall_detailed(
             )
             if hit is not None:
                 scored_items.append((hit, vec_arr, set(tokenize_for_fts(hit.text).split())))
-        scored_items.sort(key=lambda item: item[0].fused, reverse=True)
-        return dedup_select(scored_items, top_k=top_k), "hybrid"
+        return finish(scored_items, "hybrid")
     finally:
         conn.close()
-
-
-def _infer_client(conversation_id: str, client: str = "") -> str:
-    if client:
-        return client
-    return conversation_id.split(":", 1)[0].strip().lower() if ":" in conversation_id else ""
 
 
 @vault_clock
@@ -274,7 +275,7 @@ def run_session_hook_recall(
         return ""
 
     conv_id = (conversation_id or "").strip()
-    eff_client = _infer_client(conv_id, client)
+    eff_client = client or (conv_id.split(":", 1)[0].strip().lower() if ":" in conv_id else "")
     rt_db = paths.runtime_db if (has_index_db or paths.runtime_db.is_file()) else paths.legacy_db
 
     with RuntimeSession(rt_db, timeout=0.25, busy_ms=120) as rt:
@@ -315,9 +316,9 @@ def run_session_hook_recall(
         effective_q = build_contextual_query(clean_q, topic_anchor)
         hits, mode = recall_detailed(
             effective_q, top_k=top_k, timeout=timeout, use_daemon=use_daemon,
-            profile_dir=paths.root, sock_path=sock_path, busy_ms=120, exclude_ids=injected_set,
+            profile_dir=paths.root, sock_path=sock_path, busy_ms=120, exclude_ids=injected_set, for_hook=True,
         )
-
+        block = format_recall_block(hits)
         if conv_id:
             new_injected = list(dict.fromkeys([*sorted(injected_set), *(h.chunk_id for h in hits)]))[-60:]
             rt.upsert_dedup(
@@ -332,7 +333,7 @@ def run_session_hook_recall(
             client=eff_client, cwd_matched=cwd_matched,
         )
         rt.commit()
-        return format_recall_block(hits)
+        return block
 
 
 __all__ = [

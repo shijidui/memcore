@@ -166,10 +166,11 @@ class InProcess(Wire, Vault):
         sync_index_db(self.v, use_daemon=False)
         with patch("memcore.ui.api.run_doctor", return_value=[("sqlite-index", "PASS", MARK)]) as doctor:
             data = self.request("/api/overview")
-            doctor.assert_called_once_with(self.v.root)
+            doctor.assert_called_once_with(self.v.root, use_daemon=False)
             self.assertEqual(data["counts"], dict(PASS=1, WARN=0, FAIL=0))
             self.assertNotIn(MARK, str(data))
             self.assertEqual(data["pending_proposals"], 2)
+            self.assertTrue(set(data["clients"].values()) <= {"connected", "partial", "not_connected"})
         q = {"query": "我之前的园区能源创新赛光伏热斑和教学楼控能仿真方案"}
         result = self.request("/api/search", body=q)
         self.assertEqual(set(result["trace"]), {"mode", "skip_reason", "reranker_used", "policy_pruned",
@@ -178,6 +179,23 @@ class InProcess(Wire, Vault):
         self.doc.write_text(self.doc.read_text(encoding="utf-8").replace("ent=a", "ent=a status=retracted"), encoding="utf-8")
         self.assertEqual(self.request("/api/search", body=q)["hits"], [])
         self.assertEqual(self.request("/api/working")["items"], [])
+        (self.v.observations_dir / "2030-01-10.md").write_text("## 今日样本\n1. **中旬记录** 测试区间过滤 <!-- mem:id=m2 ent=b -->\n", encoding="utf-8")
+        (self.v.observations_dir / "2030-01-20.md").write_text("## 今日样本\n1. **下旬记录** 最新记录 <!-- mem:id=m3 ent=b -->\n", encoding="utf-8")
+        full = self.request("/api/memories/list", body={"status": "active"})
+        self.assertEqual(full["date_bounds"], {"min": "2030-01-10", "max": "2030-01-20"})
+        rng = self.request("/api/memories/list", body={"status": "active", "date_from": "2030-01-10", "date_to": "2030-01-15"})
+        self.assertEqual([r["mem_id"] for r in rng["items"]], ["m2"])
+        self.assertEqual([r["mem_id"] for r in self.request("/api/memories/list", body={"status": "active", "date_from": "2030-01-15"})["items"]], ["m3"])
+        self.assertEqual(self.request("/api/memories/list", body={"status": "active", "date_to": "2030-01-05"})["items"], [])
+        self.assertNotIn(MARK, str(self.request("/api/memories/list", body={"status": "all", "date_from": "2030-01-01", "date_to": "2030-01-01"})))
+        for bad in ({"date_from": "2030-02-30"}, {"date_to": "not-a-date"}, {"date_from": "2030-01-20", "date_to": "2030-01-10"}):
+            self.request("/api/memories/list", 400, bad)
+        fr = self.request("/api/memories/freshness", body={"mem_ids": ["m", "m2", "missing"]})["items"]
+        self.assertTrue(fr["m"]["body_redacted"] and MARK not in str(fr["m"]))
+        self.assertEqual(fr["m2"]["status"], "active")
+        self.assertIsNone(fr["missing"])
+        self.request("/api/memories/freshness", 400, {"mem_ids": []})
+        self.request("/api/memories/freshness", 400, {"mem_ids": ["ok", 1]})
         self.request("/api/shutdown")
         self.assertTrue(self.app.stopping.is_set())
 
@@ -207,14 +225,21 @@ class InProcess(Wire, Vault):
 
     def test_assets_and_imports(self):
         assets = files("memcore.ui").joinpath("static")
+        self.assertEqual(sorted(p.name for p in assets.iterdir()), ["app.js", "index.html", "styles.css"])
         js, css, html = [assets.joinpath(n).read_text(encoding="utf-8") for n in ("app.js", "styles.css", "index.html")]
-        self.assertNotRegex(js, r"innerHTML|outerHTML|document\.write|eval\s*\(")
-        self.assertIn('history.replaceState(null, "", "/")', js)
-        self.assertIn('dialog.showModal()', js)
+        self.assertNotRegex(js, r"document\.write|\beval\s*\(|fetch\(\s*[\"']https?://")
+        self.assertRegex(js, r'history\.replaceState\(\s*null\s*,\s*""\s*,\s*"/"\s*\)')
+        self.assertIn(".showModal()", js)
         self.assertIn('<meta name="color-scheme" content="light dark">', html)
-        self.assertNotRegex(html, r'<script(?! src=)|style=|aria-modal|role="dialog"')
+        self.assertIn('<link rel="stylesheet" href="/static/styles.css">', html)
+        self.assertIn('<script src="/static/app.js" type="module"></script>', html)
+        self.assertNotRegex(html, r'<script(?! src=)|style=|aria-modal|role="dialog"|https?://')
         for selector in ("dialog:modal", "dialog::backdrop"):
             self.assertRegex(css, selector + r"\s*\{[^}]*overscroll-behavior:\s*contain")
+        self.assertRegex(css, r"dialog::backdrop\s*\{[^}]*overflow:\s*hidden")
+        self.assertIn("@starting-style", css)
+        self.assertIn("prefers-reduced-motion", css)
+        self.assertNotIn("style.cssText", js)
         proc = subprocess.run([sys.executable, "-B", "-m", "memcore.cli", "ui", "--help"],
                               capture_output=True, check=True, env=dict(PYTHON_ENV, PYTHONPROFILEIMPORTTIME="1"))
         self.assertIn(b"memcore.ui.server", proc.stderr)

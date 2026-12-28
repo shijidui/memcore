@@ -24,6 +24,7 @@ from pathlib import Path
 from typing import Any
 
 from memcore.config import VaultPaths
+from memcore.doctor_vault import extract_json_object_key, parse_hook_options
 from memcore.retrieval.client import health_via_daemon
 
 _DAEMON_EXTRA_FILES = (
@@ -99,51 +100,56 @@ def _matches_hook(cmd: str, vault_root: Path, client: str, event: str) -> bool:
     elif exe not in ("memcore", "memcore.exe") or args[:1] != ["hook"]:
         return False
     script = bool(args and _same_path(args[0], expected_script))
-    if not script and args[:3] != ["-m", "memcore.cli", "hook"] and exe not in ("memcore", "memcore.exe"):
+    if script:
+        hook_args = args[1:]
+    elif args[:3] == ["-m", "memcore.cli", "hook"]:
+        hook_args = args[3:]
+    elif exe in ("memcore", "memcore.exe") and args[:1] == ["hook"]:
+        hook_args = args[1:]
+    else:
         return False
+    opts = parse_hook_options(hook_args)
+    if opts is None:
+        return False
+    bound = (script and "--vault" not in opts) or _same_path(opts.get("--vault", ""), vault_root)
+    return bound and opts.get("--client") == client and opts.get("--event") == event
 
-    def option(key):
-        return args[args.index(key)+1] if args.count(key) == 1 and key in args[:-1] else ""
 
-    bound = (script and "--vault" not in args) or _same_path(option("--vault"), vault_root)
-    return bound and option("--client") == client and option("--event") == event
-
-
-def _check_client_hooks(home: Path, vault_root: Path) -> tuple[int, int, list[str]]:
+def inspect_client_hooks(home: Path, vault_root: Path) -> tuple[dict[str, str], list[str]]:
     plugins = home / ".gemini" / "config" / "plugins"
     agy = "memcore" if (plugins / "memcore" / "hooks.json").is_file() else "personal-memory"
     specs = (
-        ("antigravity", plugins / agy / "hooks.json", agy, ("SessionStart", "PreInvocation")),
-        ("codex", home / ".codex" / "hooks.json", "hooks", ("SessionStart", "UserPromptSubmit")),
-        ("claude", home / ".claude" / "settings.json", "hooks", ("SessionStart", "UserPromptSubmit")),
+        ("antigravity", plugins / agy / "hooks.json", (agy, "hooks"), ("SessionStart", "PreInvocation")),
+        ("codex", home / ".codex" / "hooks.json", ("hooks",), ("SessionStart", "UserPromptSubmit")),
+        ("claude", home / ".claude" / "settings.json", ("hooks",), ("SessionStart", "UserPromptSubmit")),
     )
-    ok_clients = 0
-    issues: list[str] = []
-    for client, cfg_path, root_key, req_events in specs:
+    statuses, issues = {}, []
+    for client, cfg_path, root_keys, req_events in specs:
         if not cfg_path.is_file():
+            statuses[client] = "not_connected"
             issues.append(f"hook:{client} config missing")
             continue
         try:
-            raw = json.loads(cfg_path.read_text(encoding="utf-8"))
+            _, section = extract_json_object_key(cfg_path.read_text(encoding="utf-8"), root_keys)
         except Exception as exc:
+            statuses[client] = "partial"
             issues.append(f"hook:{client} invalid json ({type(exc).__name__})")
             continue
-        section = raw.get(root_key) if isinstance(raw, dict) else None
-        if client == "antigravity" and isinstance(raw, dict) and section is None:
-            section = raw.get("hooks")
         if not isinstance(section, dict):
-            issues.append(f"hook:{client} missing '{root_key}' section")
+            statuses[client] = "not_connected"
+            issues.append(f"hook:{client} missing '{root_keys[0]}' section")
             continue
-        missing: list[str] = []
-        for ev in req_events:
-            cmds = _extract_commands(section.get(ev))
-            if not any(_matches_hook(c, vault_root, client, ev) for c in cmds):
-                missing.append(ev)
+        matched = [ev for ev in req_events if any(_matches_hook(c, vault_root, client, ev) for c in _extract_commands(section.get(ev)))]
+        missing = [ev for ev in req_events if ev not in matched]
+        statuses[client] = "connected" if not missing else ("partial" if matched else "not_connected")
         if missing:
             issues.append(f"hook:{client} drift({','.join(missing)})")
-        else:
-            ok_clients += 1
-    return ok_clients, len(specs), issues
+    return statuses, issues
+
+
+def _check_client_hooks(home: Path, vault_root: Path) -> tuple[int, int, list[str]]:
+    statuses, issues = inspect_client_hooks(home, vault_root)
+    return sum(v == "connected" for v in statuses.values()), len(statuses), issues
 
 
 def _check_launchd_plists(home: Path, vault_root: Path) -> tuple[int, int, list[str]]:
@@ -280,18 +286,9 @@ def inspect_runtime_surface(
 ) -> dict[str, Any]:
     """Structured runtime surface report used by both `doctor` and `bin/dev_check.py`."""
     if home_dir is None and _is_sandbox_vault(paths.root):
-        return {
-            "skipped": True,
-            "status": "PASS",
-            "detail": "skipped (sandbox vault)",
-            "hooks_ok": 0,
-            "hooks_total": 0,
-            "hooks_issues": [],
-            "plists_ok": 0,
-            "plists_total": 0,
-            "plist_issues": [],
-            "daemon": {"reachable": False, "stale": False, "detail": "skipped"},
-        }
+        return dict(skipped=True, status="PASS", detail="skipped (sandbox vault)",
+                    hooks_ok=0, hooks_total=0, hooks_issues=[], plists_ok=0, plists_total=0,
+                    plist_issues=[], daemon={"reachable": False, "stale": False, "detail": "skipped"})
     home = home_dir or Path.home()
     hooks_ok, hooks_total, hooks_issues = _check_client_hooks(home, paths.root)
     plists_ok, plists_total, plist_issues = _check_launchd_plists(home, paths.root)

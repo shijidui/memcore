@@ -18,7 +18,7 @@ from memcore.retrieval.tokenizer import MEM_COMMENT_RE, tokenize_for_fts
 from memcore.state.proposals import parse_proposals
 from memcore.state.working_sm import load_working_state
 from memcore.storage.obs_parser import (
-    MEM_KV_RE, ObservationChunk, parse_inline_metadata, parse_observation_text,
+    MEM_KV_RE, ObservationChunk, observation_entries, parse_inline_metadata, parse_observation_text,
     safe_reason as encode_reason,
 )
 from memcore.storage.crash_protocol import FourStepCommitter
@@ -34,8 +34,8 @@ def _impact_records(path: Path, text: str):
     """Follow explicit forget IDs, including tagged lines outside standard headings."""
     def clean_tag(match):
         # Quoted free text such as reason="check src=..." is not provenance.
-        fields = [f"{k}={quoted or bare}" for k, quoted, bare in MEM_KV_RE.findall(match[1])
-                  if k in {"id", "ent", "status", "by", "src"}]
+        fields = [m[0] for m in MEM_KV_RE.finditer(match[1])
+                  if m[1] in {"id", "ent", "status", "by", "src"}]
         return " <!-- mem:" + " ".join(fields) + " --> "
 
     lines = [MEM_COMMENT_RE.sub(clean_tag, line) for line in text.splitlines()]
@@ -102,17 +102,50 @@ def _possible_references(paths: VaultPaths, target: ObservationChunk) -> dict:
     return dict(working=working, profile_proposals=proposals)
 
 
+def _target(path, text, mid):
+    """Bind one editable tag to exactly one logical entry, or a standalone legacy line."""
+    def ids(tags):
+        return [(q or v).strip() for tag in tags for k, q, v in MEM_KV_RE.findall(tag[1]) if k == "id"]
+
+    index = None
+    physical = text.splitlines()
+    for i, line in enumerate(physical):
+        if mid not in line:
+            continue
+        tags = list(MEM_COMMENT_RE.finditer(line))
+        keys = ids(tags)
+        if mid in keys:
+            if index is not None or len(tags) != 1 or keys != [mid]:
+                raise ValueError(f"Ambiguous mem_id: {mid}")
+            index = i
+    standalone = True
+    for start, _, lines in observation_entries(text):
+        raw = " ".join(lines)
+        contains = index is not None and start <= index < start + len(lines)
+        keys = ids(MEM_COMMENT_RE.finditer(raw)) if mid in raw else []
+        if contains:
+            standalone = False
+        if (contains and keys != [mid]) or (not contains and mid in keys):
+            raise ValueError(f"Ambiguous mem_id: {mid}")
+    if index is None:
+        return None
+    rows = [c for c in parse_observation_text(text, f"observations/{path.name}", path.stem, True,
+                                               wanted_ids={mid}) if c.mem_id == mid]
+    if standalone and not rows:
+        return index, parse_inline_metadata(physical[index], path.stem)["status"]
+    if standalone or len(rows) != 1:
+        raise ValueError(f"Ambiguous mem_id: {mid}")
+    return index, rows[0].status
+
+
 def _scan(paths, mid, records=None):
     found = None
     for path in sorted(paths.observations_dir.glob("*.md")):
         text = path.read_bytes().decode()
-        for i, line in enumerate(text.splitlines()):
-            tags = list(MEM_COMMENT_RE.finditer(line))
-            for tag in tags:
-                if parse_inline_metadata(tag[0], path.stem)["mem_id"] == mid:
-                    if found or len(tags) != 1:
-                        raise ValueError(f"Ambiguous mem_id: {mid}")
-                    found = path, text, i
+        if mid in text and (target := _target(path, text, mid)):
+            if found:
+                raise ValueError(f"Ambiguous mem_id: {mid}")
+            found = path, text, *target
         if records is not None:
             records.extend(_impact_records(path, text))
     if not found:
@@ -126,7 +159,7 @@ def inspect_forget_impact(paths: VaultPaths, mem_id: str) -> dict[str, Any]:
     if not mid:
         raise ValueError("mem_id must not be empty")
     records = []
-    _, original, _ = _scan(paths, mid, records)
+    _, original, _, status = _scan(paths, mid, records)
     target_sha256 = hashlib.sha256(original.encode()).hexdigest()
     matches = [c for c in records if c.mem_id == mid]
     if not matches:
@@ -151,7 +184,7 @@ def inspect_forget_impact(paths: VaultPaths, mem_id: str) -> dict[str, Any]:
     if target.superseded_by and not downstream:
         downstream.append(dict(mem_id=target.superseded_by, doc_path="unknown", status="unknown"))
     impact = {
-        "target": dict(mem_id=mid, doc_path=target.doc_path, status=target.status,
+        "target": dict(mem_id=mid, doc_path=target.doc_path, status=status,
                        source_span=target.source_span or "unknown"),
         "replacement_chain": dict(upstream=upstream, downstream=downstream),
         "same_source": related,
@@ -165,13 +198,19 @@ def inspect_forget_impact(paths: VaultPaths, mem_id: str) -> dict[str, Any]:
 def _mark_line_retracted(line: str, at_date: str, reason: str) -> str:
     safe_reason = encode_reason(reason or "user_forget", 120)
 
-    def _patch(m: re.Match[str]) -> str:
-        body = m.group(1).strip()
-        body = re.sub(r'\s*status=[^\s>]+|\s*by=[^\s>]+|\s*at=[^\s>]+|\s*reason="[^"]*"', "", body).strip()
-        trail = " " if m.end() < len(line) else ""
-        return f' <!-- mem:{body} status=retracted at={at_date} reason="{safe_reason}" -->{trail}'
-
-    return MEM_COMMENT_RE.sub(_patch, line, count=1)
+    tag = MEM_COMMENT_RE.search(line)
+    fields = []
+    end = 0
+    for field in MEM_KV_RE.finditer(tag[1]):
+        if tag[1][end:field.start()].strip() or (end and field.start() == end) or '"' in (field[3] or ""):
+            raise ValueError("Conflicting observation metadata prevents retraction")
+        if field[1] not in {"status", "by", "at", "reason"}:
+            fields.append(field[0])
+        end = field.end()
+    if tag[1][end:].strip():
+        raise ValueError("Conflicting observation metadata prevents retraction")
+    body = " ".join(fields) + f' status=retracted at={at_date} reason="{safe_reason}" '
+    return line[:tag.start(1)] + body + line[tag.end(1):]
 
 
 @contextmanager
@@ -191,7 +230,7 @@ def _edit(paths, sync_git, use_daemon, sock_path):
 def _replace_line(text, index, replacement):
     lines = text.splitlines(keepends=True)
     line = lines[index]
-    lines[index] = replacement + line[len(line.rstrip("\r\n")):]
+    lines[index] = replacement + line[len(line.splitlines()[0]):]
     return "".join(lines)
 
 
@@ -225,30 +264,21 @@ def forget_memory(
         orig_text = target_path.read_bytes().decode()
         if hashlib.sha256(orig_text.encode()).hexdigest() != impact["target_sha256"]:
             raise ConflictError("forget_impact_stale")
-        lines = orig_text.splitlines()
-        target_idx = next(i for i, line in enumerate(lines) if parse_inline_metadata(line, "")["mem_id"] == mid)
-        undo_path = _undo_log_path(paths)
-        prev_line = lines[target_idx]
-        existing_comment = MEM_COMMENT_RE.search(prev_line)
-        if existing_comment and re.search(r"\bstatus=retracted\b", existing_comment.group(1), re.I):
+        if impact["target"]["status"] == "retracted":
             return dict(ok=True, already_retracted=True, mem_id=mid, tx_id="", impact_digest=impact["impact_digest"])
+        target_idx, _ = _target(target_path, orig_text, mid)
+        prev_line = orig_text.splitlines()[target_idx]
         day = today or now_local().date().isoformat()
         new_line = _mark_line_retracted(prev_line, at_date=day, reason=reason)
 
         new_md = _replace_line(orig_text, target_idx, new_line)
+        if _target(target_path, new_md, mid) != (target_idx, "retracted"):
+            raise ValueError("Conflicting observation metadata prevents retraction")
 
         tx_id = f"tx-{day.replace('-', '')}-{secrets.token_hex(4)}"
-        record = {
-            "tx_id": tx_id,
-            "op": "forget",
-            "mem_id": mid,
-            "doc_path": target_path.relative_to(paths.root).as_posix(),
-            "prev_line": prev_line,
-            "new_line": new_line,
-            "reason": reason,
-            "ts": now_shanghai_str(),
-            "undone": False,
-        }
+        record = dict(tx_id=tx_id, op="forget", mem_id=mid, doc_path=impact["target"]["doc_path"],
+                      prev_line=prev_line, new_line=new_line, reason=reason, ts=now_shanghai_str(), undone=False)
+        undo_path = _undo_log_path(paths)
         prev_undo = undo_path.read_bytes().decode() if undo_path.is_file() else ""
         if prev_undo and not prev_undo.endswith("\n"):
             prev_undo += "\n"
@@ -276,7 +306,7 @@ def undo_transaction(
         if not undo_path.is_file():
             raise FileNotFoundError(f"undo log missing: {undo_path}")
 
-        raw_lines = [ln for ln in undo_path.read_text(encoding="utf-8").splitlines() if ln.strip()]
+        raw_lines = [ln for ln in undo_path.read_text(encoding="utf-8").split("\n") if ln.strip()]
         records: list[dict[str, Any]] = [json.loads(ln) for ln in raw_lines]
         matches = [i for i, r in enumerate(records) if str(r.get("tx_id")) == tid]
         if len(matches) > 1:
@@ -294,8 +324,8 @@ def undo_transaction(
             raise FileNotFoundError(f"observation file missing: {doc_path}")
 
         mid = str(rec["mem_id"])
-        matched, orig_text, match_idx = _scan(paths, mid)
-        if matched != doc_path:
+        matched, orig_text, match_idx, status = _scan(paths, mid)
+        if matched != doc_path or status != "retracted":
             raise RuntimeError("Undo conflict: target changed")
         md_lines = orig_text.splitlines()
         new_line_expected = str(rec["new_line"])
@@ -305,6 +335,9 @@ def undo_transaction(
 
         restored_md = _replace_line(orig_text, match_idx, prev_line_expected)
 
+        restored = _target(doc_path, restored_md, mid)
+        if not restored or restored[0] != match_idx or restored[1] == "retracted":
+            raise RuntimeError("Undo conflict: observation metadata changed")
         rec["undone"] = True
         rec["undone_at"] = now_shanghai_str()
         new_undo = "".join(json.dumps(r, ensure_ascii=False) + "\n" for r in records)

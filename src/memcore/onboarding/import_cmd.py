@@ -72,4 +72,4 @@ def build_parser():
 
 
 def main(argv=None):
-    return execute(build_parser().parse_args(argv), run_import)
+    return execute(build_parser().parse_args(argv), run_import, command="import")

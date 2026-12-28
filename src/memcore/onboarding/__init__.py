@@ -5,6 +5,7 @@ import sqlite3
 from pathlib import Path
 
 from memcore.config import PREFIX_TO_SOURCE_TYPE
+from memcore.onboarding.format_cli import format_result
 
 
 class SetupError(ValueError):
@@ -22,15 +23,21 @@ def sources(value, *, required=True):
 
 def parser(command, description):
     p = argparse.ArgumentParser(prog=f"memcore {command}", description=description, allow_abbrev=False)
-    p.add_argument("--vault", type=Path, required=True)
+    p.add_argument("--vault", type=Path, default=None, help="Vault directory (default: ~/MemCore when installed)")
+    p.add_argument("--lang", choices=("auto", "en", "zh"), default="auto", help="Display language for human output")
     p.add_argument("--json", action="store_true", help="Compact JSON without interactive prompts")
     return p
 
 
-def execute(args, run):
+def execute(args, run, *, command: str = ""):
     try:
         result = run(args)
     except (OSError, ValueError, RuntimeError, sqlite3.Error, EOFError) as exc:
         result = dict(ok=False, status="error", reason=str(exc) if isinstance(exc, SetupError) else type(exc).__name__)
-    print(json.dumps(result, ensure_ascii=args.json, indent=None if args.json else 2))
+    if args.json:
+        print(json.dumps(result, ensure_ascii=True, indent=None))
+    elif command:
+        print(format_result(command, result, lang=getattr(args, "lang", "auto")))
+    else:
+        print(json.dumps(result, ensure_ascii=False, indent=2))
     return 0 if result["ok"] else 1

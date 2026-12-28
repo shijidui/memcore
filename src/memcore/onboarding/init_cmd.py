@@ -175,4 +175,4 @@ def build_parser():
 
 
 def main(argv=None):
-    return execute(build_parser().parse_args(argv), initialize)
+    return execute(build_parser().parse_args(argv), initialize, command="init")

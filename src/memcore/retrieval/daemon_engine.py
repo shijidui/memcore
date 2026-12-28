@@ -32,6 +32,7 @@ def load_tokenizer(tok_path: Path, *, max_length: int, pad_id: int = 0, pad_toke
 
 from memcore.config import QUERY_PREFIX, MODEL_TAG, connect_sqlite_ro
 from memcore.model_identity import Identity, ModelMismatch, fingerprint, index_identity, require_match
+from memcore.retrieval.daemon_index import CacheSnapshot
 from memcore.retrieval.daemon_retrieve import run_daemon_retrieve
 from memcore.retrieval.policy import PolicyContext
 from memcore.retrieval.tokenizer import INACTIVE_RE, strip_provenance_comments
@@ -113,9 +114,7 @@ class ChunkMatrixCache:
         self._lock = threading.Lock()
         self._loaded_rev: int = -1
         self._reload_count: int = 0
-        self._matrix = np.zeros((0, dim), dtype=np.float32)
-        self._meta: list[dict[str, Any]] = []
-        self._id_to_idx: dict[str, int] = {}
+        self._snapshot = CacheSnapshot.build(np.empty((0, dim), dtype=np.float32), [])
         self.ensure_fresh(force=True)
 
     @property
@@ -127,61 +126,53 @@ class ChunkMatrixCache:
         return self._reload_count
 
     def ensure_fresh(self, force: bool = False) -> int:
-        cur_rev = read_index_rev(self.rev_path)
-        if not force and cur_rev == self._loaded_rev:
-            return int(self._matrix.shape[0])
-
         with self._lock:
-            cur_rev = read_index_rev(self.rev_path)
-            if not force and cur_rev == self._loaded_rev:
-                return int(self._matrix.shape[0])
-
-            if not self.db_path.is_file():
-                self._matrix = np.zeros((0, self.dim), dtype=np.float32)
-                self._meta = []
-                self._id_to_idx = {}
-                self._loaded_rev = cur_rev
-                return 0
-
-            conn: sqlite3.Connection | None = None
             try:
+                if not self.db_path.is_file():
+                    return self._reset(False)
+                rev = read_index_rev(self.rev_path)
+                if not force and rev == self._loaded_rev:
+                    return len(self._snapshot.meta)
                 conn = connect_sqlite_ro(self.db_path, timeout=0.5, busy_ms=300)
-                conn.execute("BEGIN")
-                require_match(index_identity(conn), self.identity)
-                cols = {str(r[1]) for r in conn.execute("PRAGMA table_info(chunks)").fetchall()}
-                if "mem_id" in cols and "status" in cols:
-                    raw_rows = conn.execute(
-                        """
-                        SELECT mem_id, doc_date, section, memory_type, entity_ids, title, fact, inference, dim, vec
-                        FROM chunks WHERE status = 'active' AND vec IS NOT NULL
-                        """
-                    ).fetchall()
-                    structured = True
-                else:
-                    raw_rows = conn.execute(
-                        "SELECT chunk_id, doc_date, section, text, dim, vec FROM chunks WHERE vec IS NOT NULL"
-                    ).fetchall()
-                    structured = False
-            except (sqlite3.Error, ModelMismatch):
-                self.incompatible = True
-                self._matrix = np.zeros((0, self.dim), dtype=np.float32)
-                self._meta, self._id_to_idx = [], {}
-                self._loaded_rev = -1
-                return 0
-            finally:
-                if conn is not None:
-                    try:
-                        conn.close()
-                    except Exception:
-                        pass
+                try:
+                    snapshot, incompatible = self._load(conn)
+                finally:
+                    conn.close()
+            except (sqlite3.Error, ModelMismatch, OSError, ValueError, TypeError, AssertionError, OverflowError):
+                return self._reset(True)
+            self._snapshot = snapshot
+            self.incompatible = incompatible
+            self._loaded_rev = rev
+            self._reload_count += 1
+            return len(snapshot.meta)
 
-            self.incompatible = False
-            vecs: list[np.ndarray] = []
-            meta: list[dict[str, Any]] = []
-            id_to_idx: dict[str, int] = {}
-            expected_bytes = self.dim * 4
+    def _reset(self, incompatible):
+        self._snapshot = CacheSnapshot.build(np.empty((0, self.dim), dtype=np.float32), [])
+        self._loaded_rev = -1
+        self.incompatible = incompatible
+        return 0
 
-            for row in raw_rows:
+    def _load(self, conn):
+        conn.execute("BEGIN")
+        require_match(index_identity(conn), self.identity)
+        cols = {r[1] for r in conn.execute("PRAGMA table_info(chunks)")}
+        structured = {"mem_id", "status"} <= cols
+        if structured:
+            where = "FROM chunks WHERE status = 'active' AND vec IS NOT NULL"
+            query = ("SELECT mem_id, doc_date, section, memory_type, entity_ids, title, fact, inference, dim, vec "
+                     + where + " ORDER BY mem_id")
+        else:
+            where = "FROM chunks WHERE vec IS NOT NULL"
+            query = "SELECT chunk_id, doc_date, section, text, dim, vec " + where + " ORDER BY chunk_id"
+        row_count = conn.execute("SELECT count(*) " + where).fetchone()[0]
+        buf = np.empty((row_count, self.dim), dtype=np.float32)
+        valid_n = 0
+        meta = []
+        incompatible = False
+        expected_bytes = self.dim * 4
+        cursor = conn.execute(query)
+        while batch := cursor.fetchmany(4096):
+            for row in batch:
                 if structured:
                     cid, doc_date, section, mtype, ent_s, title, fact, inf, row_dim, blob = row
                     disp = render_chunk_display(str(title or ""), str(fact or ""), str(inf or ""))
@@ -198,12 +189,11 @@ class ChunkMatrixCache:
                     title_s, fact_s, inf_s, mtype_s = "", disp, "", "legacy_untyped"
 
                 if not blob or len(blob) != expected_bytes or (row_dim and int(row_dim) != self.dim):
-                    self.incompatible = True
+                    incompatible = True
                     continue
                 if not disp or INACTIVE_RE.search(disp):
                     continue
                 arr = np.frombuffer(blob, dtype=np.float32)
-                id_to_idx[str(cid)] = len(meta)
                 meta.append(
                     {
                         "mem_id": str(cid),
@@ -218,18 +208,11 @@ class ChunkMatrixCache:
                         "display_text": disp,
                     }
                 )
-                vecs.append(arr)
-
-            self._matrix = (
-                np.ascontiguousarray(np.vstack(vecs), dtype=np.float32)
-                if vecs
-                else np.zeros((0, self.dim), dtype=np.float32)
-            )
-            self._meta = meta
-            self._id_to_idx = id_to_idx
-            self._loaded_rev = cur_rev
-            self._reload_count += 1
-            return len(meta)
+                buf[valid_n] = arr
+                valid_n += 1
+        conn.rollback()
+        buf.flags.writeable = False
+        return CacheSnapshot.build(buf[:valid_n], meta), incompatible
 
     def search(
         self,
@@ -244,7 +227,8 @@ class ChunkMatrixCache:
         with self._lock:
             if self.incompatible or (self.check_disk and self.check_disk() != self.identity):
                 raise ModelMismatch("Rebuild required, use full text")
-            matrix, meta, id_to_idx = self._matrix, self._meta, self._id_to_idx
+            snapshot = self._snapshot
+            matrix, meta, id_to_idx = snapshot.matrix, snapshot.meta, snapshot.id_to_idx
 
         total = int(matrix.shape[0])
         if total == 0:
@@ -296,14 +280,18 @@ class ChunkMatrixCache:
         rrf_k: int = 60,
         rerank_min_score: float = 0.25,
         top_rerank: int = 6,
+        vec_route_k: int = 30,
+        coarse_k: int = 12,
     ) -> dict[str, Any]:
         """V4 single-RPC five-layer retrieval funnel."""
         self.ensure_fresh(force=False)
         with self._lock:
             if self.incompatible or (self.check_disk and self.check_disk() != self.identity):
                 raise ModelMismatch("Rebuild required, use full text")
-            matrix, meta, id_to_idx = self._matrix, self._meta, self._id_to_idx
+            snapshot = self._snapshot
+            matrix, meta, id_to_idx = snapshot.matrix, snapshot.meta, snapshot.id_to_idx
         return run_daemon_retrieve(
+            snapshot=snapshot,
             matrix=matrix,
             meta=meta,
             id_to_idx=id_to_idx,
@@ -318,4 +306,5 @@ class ChunkMatrixCache:
             rrf_k=rrf_k,
             rerank_min_score=rerank_min_score,
             top_rerank=top_rerank,
+            vec_route_k=vec_route_k, coarse_k=coarse_k,
         )

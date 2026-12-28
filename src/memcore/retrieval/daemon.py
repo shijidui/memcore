@@ -22,9 +22,9 @@ from memcore.retrieval.policy import PolicyContext
 from memcore.state.entities import EntityRegistry
 
 
-def _parse_policy_ctx(raw: Any) -> PolicyContext:
+def _parse_policy_ctx(raw: Any, mode="hook", refilled_limit=30) -> PolicyContext:
     if not isinstance(raw, dict):
-        return PolicyContext(False, False, (), (), (), ())
+        raw = {}
     return PolicyContext(
         has_personal_or_decision=bool(raw.get("has_personal_or_decision", False)),
         has_emotion_signal=bool(raw.get("has_emotion_signal", False)),
@@ -32,7 +32,8 @@ def _parse_policy_ctx(raw: Any) -> PolicyContext:
         cwd_entities=tuple(str(x) for x in (raw.get("cwd_entities") or [])),
         sliding_entities=tuple(str(x) for x in (raw.get("sliding_entities") or [])),
         matched_entities=tuple(str(x) for x in (raw.get("matched_entities") or [])),
-        refilled_ids=tuple(str(x) for x in (raw.get("refilled_ids") or [])[:30]),
+        refilled_ids=tuple(str(x) for x in (raw.get("refilled_ids") or [])[:refilled_limit]),
+        retrieval_mode=mode, cwd_unmatched=bool(raw.get("cwd_unmatched")),
     )
 
 
@@ -70,6 +71,7 @@ class EmbedRequestHandler(socketserver.StreamRequestHandler):
                         "ok": True,
                         "model": embedder.model_tag,
                         "model_fingerprint": embedder.model_fingerprint,
+                        "capabilities": ["explicit_v1"],
                         "package_path": memcore.__file__,
                         "version": memcore.__version__,
                         "dim": embedder.dim,
@@ -124,7 +126,10 @@ class EmbedRequestHandler(socketserver.StreamRequestHandler):
                             for k, v in raw_bm25.items():
                                 if isinstance(v, (list, tuple)) and len(v) >= 2:
                                     bm25_map[str(k)] = (float(v[0]), int(v[1]))
-                        p_ctx = _parse_policy_ctx(req.get("policy_ctx"))
+                        mode = req.get("retrieval_mode", "hook")
+                        if mode not in ("hook", "explicit"):
+                            raise ValueError("invalid retrieval mode")
+                        p_ctx = _parse_policy_ctx(req.get("policy_ctx"), mode, int(req.get("refilled_limit", 30)))
                         excl = {str(x) for x in (req.get("exclude_ids") or []) if isinstance(x, str)}
                         q_arr = embedder.embed_array([query], is_query=True)
                         use_rr = bool(req.get("use_reranker", True))
@@ -139,9 +144,11 @@ class EmbedRequestHandler(socketserver.StreamRequestHandler):
                             min_vec_sim=float(req.get("min_vec_sim", 0.42)),
                             rrf_k=int(req.get("rrf_k", 60)),
                             rerank_min_score=float(req.get("rerank_min_score", 0.25)),
+                            vec_route_k=int(req.get("vec_route_k", 30)),
+                            coarse_k=int(req.get("coarse_k", 12)),
                             top_rerank=int(req.get("top_rerank", 6)),
                         )
-                        resp = {"ok": True, **res}
+                        resp = {"ok": True, "retrieval_mode_applied": mode, **res}
                 else:
                     resp = {"ok": False, "error": f"unknown op: {op}"}
                 if op in ("search", "retrieve") and resp["ok"]:

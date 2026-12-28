@@ -44,7 +44,8 @@ def _tool(description, required=(), *, read_only=True, **types):
 
 
 TOOLS = {
-    "memory_search": _tool("Search current memories. top_k defaults to 3 and is clamped to 1–10.",
+    "memory_search": _tool("Search current memories. top_k defaults to 3 and is clamped to 1–10. "
+                           "Hits are candidates. uncertain=false means no warning, not a confirmed match.",
                            ("query",), query="string", cwd="string", top_k="integer", include_trace="boolean"),
     "memory_timeline": _tool("Filter history by ID, entity or keyword. limit defaults to 20 (1–50).",
                              mem_id="string", entity="string", query="string", limit="integer"),

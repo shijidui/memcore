@@ -9,19 +9,19 @@ from memcore.timeutil import vault_clock
 
 from memcore.privacy import privacy_policy
 
-import hashlib
-import re
 import time
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
 from memcore.config import VaultPaths, load_config
-from memcore.retrieval.bm25_fallback import fallback_bm25_policy, local_bm25_query, scoped_bm25_query, topic_evidence
+from memcore.retrieval.bm25_fallback import fallback_bm25_policy, local_bm25_query, scoped_bm25_query
+from memcore.retrieval.daemon_admission import has_anchor
+from memcore.retrieval.hook_recall import run_session_hook_recall_v4
 from memcore.retrieval.bm25_fallback import with_replacements, supported_candidates
-from memcore.retrieval.visibility import current_candidates, in_scope, safe_anchor, synchronized
-from memcore.retrieval.client import retrieve_via_daemon, daemon_timeout
-from memcore.retrieval.policy import PolicyContext, build_policy_context
+from memcore.retrieval.visibility import current_candidates, in_scope, synchronized, verified_hook_hits
+from memcore.retrieval.client import retrieve_via_daemon, daemon_timeout, daemon_protocol_mismatch
+from memcore.retrieval.policy import build_policy_context
 from memcore.retrieval.postprocess import (
     apply_mmr,
     format_hit_preserving_inference,
@@ -33,17 +33,12 @@ from memcore.retrieval.postprocess import (
     update_sliding_entities,
 )
 from memcore.retrieval.tokenizer import (
-    ANAPHORA_RE,
-    build_contextual_query,
     extract_clean_query,
-    is_worker_or_subagent,
     select_query_tokens,
-    tokenize_for_fts,
     skip_query_reason,
 )
 from memcore.state.entities import EntityRegistry
 from memcore.storage.index_db import open_index_ro
-from memcore.storage.runtime_db import RuntimeSession
 
 
 def load_entity_registry(paths: VaultPaths) -> EntityRegistry | None:
@@ -54,10 +49,6 @@ def load_entity_registry(paths: VaultPaths) -> EntityRegistry | None:
         return EntityRegistry.from_file(ent_file)
     except Exception:
         return None
-
-
-def _is_short_anaphora(text: str) -> bool:
-    return len(re.sub(r"\s+", "", text or "")) <= 32 and bool(ANAPHORA_RE.search(text or ""))
 
 
 @vault_clock
@@ -80,6 +71,7 @@ def retrieve_v4(
     policy_query: str | None = None,
     env: Mapping[str, str] | None = None,
     hook_payload: dict[str, Any] | None = None,
+    retrieval_mode: str = "hook",
 ) -> dict[str, Any]:
     """Execute full Layer 0..5 V4 retrieval driven by `state/memcore.toml` configuration."""
     t0 = time.perf_counter()
@@ -96,13 +88,22 @@ def retrieve_v4(
     eff_rr_min = float(rerank_min_score) if rerank_min_score is not None else float(rr_cfg.get("min_score", 0.25))
     eff_top_rr = int(top_rerank) if top_rerank is not None else int(rr_cfg.get("top_rerank", 6))
 
+    explicit = retrieval_mode == "explicit"
+    route_k = max(60, eff_top_k * 6) if explicit else 30
+    coarse_k = max(24, eff_top_k * 3) if explicit else 12
+    if explicit:
+        eff_min_vec = min(eff_min_vec, 0.30)
+        if eff_use_rr:
+            eff_top_rr = max(eff_top_rr, eff_top_k * 2)
+
     clean_q = extract_clean_query(query)
     clean_policy_q = extract_clean_query(policy_query) if policy_query is not None else clean_q
-    skip_reason = (
-        "privacy"
-        if not (privacy_policy(clean_q).retrieve and privacy_policy(clean_policy_q).retrieve)
-        else skip_query_reason(clean_policy_q, env=env, hook_payload=hook_payload)
-    )
+    if not (privacy_policy(clean_q).retrieve and privacy_policy(clean_policy_q).retrieve):
+        skip_reason = "privacy"
+    elif explicit:
+        skip_reason = "" if clean_q and clean_policy_q else "empty"
+    else:
+        skip_reason = skip_query_reason(clean_policy_q, env=env, hook_payload=hook_payload)
     if skip_reason:
         return {
             "mode": "skipped", "skip_reason": skip_reason, "hits": [], "policy_pruned": 0,
@@ -114,13 +115,13 @@ def retrieve_v4(
     reg = registry if registry is not None else load_entity_registry(paths)
     policy_ctx = build_policy_context(
         clean_policy_q,
-        registry=reg,
+        registry=reg, retrieval_mode=retrieval_mode,
         workspace_paths=workspace_paths,
         sliding_entities=sliding_entities,
     )
 
     # Layer 0 fast-exit: pure generic tech query (P=False and E=empty) -> 0 SQLite, 0 Daemon, 0 Rerank!
-    if not policy_ctx.has_personal_or_decision and not policy_ctx.matched_entities:
+    if not explicit and not policy_ctx.has_personal_or_decision and not policy_ctx.matched_entities:
         return {
             "mode": "policy_short_circuit", "skip_reason": "", "hits": [], "policy_pruned": 0,
             "rerank_ms": 0.0, "reranker_used": False,
@@ -134,7 +135,7 @@ def retrieve_v4(
             "mode": "no_db", "skip_reason": "", "hits": [], "policy_pruned": 0,
             "rerank_ms": 0.0, "reranker_used": False,
             "elapsed_ms": round((time.perf_counter() - t0) * 1000.0, 2),
-            "policy_ctx": policy_ctx, "query_tokens": [], "trace": {},
+            "policy_ctx": policy_ctx, "query_tokens": [], "trace": {"cwd_unmatched": policy_ctx.cwd_unmatched},
         }
 
     priority_terms: list[str] = []
@@ -150,7 +151,7 @@ def retrieve_v4(
 
     conn = open_index_ro(paths.index_db, timeout=max(0.2, eff_timeout), busy_ms=120)
     try:
-        bm25_scores, refilled = scoped_bm25_query(conn, q_tokens, policy_ctx, reg, excluded)
+        bm25_scores, refilled = scoped_bm25_query(conn, q_tokens, policy_ctx, reg, excluded, limit=route_k)
         d_res = None
         if use_daemon:
             p_dict = {
@@ -160,9 +161,10 @@ def retrieve_v4(
                 "cwd_entities": list(policy_ctx.cwd_entities),
                 "sliding_entities": list(policy_ctx.sliding_entities),
                 "matched_entities": list(policy_ctx.matched_entities),
-                "refilled_ids": refilled,
+                "refilled_ids": refilled, "cwd_unmatched": policy_ctx.cwd_unmatched,
             }
             d_res = retrieve_via_daemon(
+                retrieval_mode=retrieval_mode, vec_route_k=route_k, coarse_k=coarse_k, refilled_limit=route_k,
                 query=clean_q, sock_path=eff_sock, bm25_scores=bm25_scores, policy_ctx=p_dict,
                 exclude_ids=excluded, min_vec_sim=eff_min_vec, rrf_k=eff_rrf_k,
                 rerank_min_score=eff_rr_min, top_rerank=eff_top_rr,
@@ -172,161 +174,60 @@ def retrieve_v4(
         if d_res is not None:
             raw_cands = list(d_res.get("candidates") or [])
             # Merge non-vector rows before MMR, including empty daemon responses.
-            extra, dropped, _ = fallback_bm25_policy(
-                conn, bm25_scores, policy_ctx, reg, excluded | {c["mem_id"] for c in raw_cands}, query=clean_q, missing_only=True
-            )
-            merged = in_scope(current_candidates(paths, conn, raw_cands + extra), policy_ctx)
-            merged = supported_candidates(merged, clean_q, policy_ctx, reg, eff_min_vec, eff_rr_min)
-            primary = {c["mem_id"] for c in raw_cands}
-            ranked = [c for c in merged if c["mem_id"] in primary and c["mem_id"] not in excluded]
-            supplements = [c for c in merged if c["mem_id"] not in primary]
+            count = conn.execute("SELECT value FROM meta WHERE key='unembedded_active_count'").fetchone()
+            extra, dropped = [], 0
+            if not count or count[0] != "0" or not synchronized(paths, conn):
+                extra, dropped, _ = fallback_bm25_policy(
+                    conn, bm25_scores, policy_ctx, reg, excluded | {c["mem_id"] for c in raw_cands},
+                    query=clean_q, missing_only=True, q_tokens=q_tokens,
+                )
+            candidates = raw_cands + extra
             pair_sims = d_res.get("pair_sims") or {}
+            mode = "hybrid_rerank" if d_res.get("reranker_used") else "hybrid_v4"
+            pruned = int(d_res.get("policy_pruned", 0)) + dropped
+            trace = d_res.get("trace") or {}
+            timed_out = False
+        else:
+            candidates, pruned, p_trace = fallback_bm25_policy(
+                conn, bm25_scores, policy_ctx, reg, excluded, query=clean_q, q_tokens=q_tokens)
+            mode, pair_sims = "bm25_fallback", {}
+            timed_out = use_daemon and daemon_timeout.get()
+            trace = {"daemon_timeout": timed_out, "bm25_hits": len(bm25_scores), "policy": p_trace}
+            if use_daemon and explicit and daemon_protocol_mismatch.get():
+                trace["daemon_protocol_mismatch"] = True
+
+        candidates = [c for c in candidates if c["mem_id"] not in excluded]
+        merged = with_replacements(paths, conn, candidates, clean_q, policy_ctx, reg, excluded, None)
+        merged = in_scope(current_candidates(paths, conn, merged), policy_ctx)
+        merged = supported_candidates(merged, clean_q, policy_ctx, reg, eff_min_vec, eff_rr_min)
+        if explicit:
+            if not has_anchor(merged):
+                merged = []
+            # Seed MMR with the strongest anchor so top-k truncation cannot orphan support.
+            merged.sort(key=lambda c: (c["evidence_tier"] == "support", -c["fused"]))
+        if not explicit and d_res is not None:
+            primary = {c["mem_id"] for c in raw_cands}
+            ranked = [c for c in merged if c["mem_id"] in primary or c.get("evidence_tier") == "replacement"]
+            ranked_ids = {c["mem_id"] for c in ranked}
+            supplements = [c for c in merged if c["mem_id"] not in ranked_ids]
             hits = apply_mmr(ranked, pair_sims, top_k=eff_top_k)
             if supplements and len(hits) < eff_top_k:
                 hits = apply_mmr(hits + supplements, pair_sims, top_k=eff_top_k, preserve_first=max(1, len(hits)))
-            hits = with_replacements(paths, conn, hits, clean_q, policy_ctx, reg, excluded, eff_top_k)
-            mode = "hybrid_rerank" if d_res.get("reranker_used") else "hybrid_v4"
-            return {
-                "mode": mode, "skip_reason": "", "hits": hits,
-                "policy_pruned": int(d_res.get("policy_pruned", 0)) + dropped,
-                "rerank_ms": float(d_res.get("rerank_ms", 0.0)),
-                "reranker_used": bool(d_res.get("reranker_used", False)),
-                "elapsed_ms": round((time.perf_counter() - t0) * 1000.0, 2),
-                "policy_ctx": policy_ctx, "query_tokens": q_tokens,
-                "trace": d_res.get("trace") or {},
-            }
-
-        fb_cands, pruned, p_trace = fallback_bm25_policy(conn, bm25_scores, policy_ctx, reg, excluded, query=clean_q)
-        if not synchronized(paths, conn):
-            fb_cands = []
-        hits = apply_mmr(in_scope(fb_cands, policy_ctx), {}, top_k=eff_top_k, lam=0.75)
-        hits = with_replacements(paths, conn, hits, clean_q, policy_ctx, reg, excluded, eff_top_k)
-        timed_out = use_daemon and daemon_timeout.get()
+        else:
+            hits = apply_mmr(merged, pair_sims, top_k=eff_top_k)
+        if not explicit:
+            hits = verified_hook_hits(paths, conn, hits)
+        if policy_ctx.cwd_unmatched:
+            trace["cwd_unmatched"] = True
         return {
-            "mode": "bm25_fallback", "skip_reason": "daemon_timeout" if timed_out else "", "hits": hits, "policy_pruned": pruned,
-            "rerank_ms": 0.0, "reranker_used": False,
+            "mode": mode, "skip_reason": "daemon_timeout" if timed_out else "", "hits": hits,
+            "policy_pruned": pruned, "rerank_ms": float((d_res or {}).get("rerank_ms", 0.0)),
+            "reranker_used": bool((d_res or {}).get("reranker_used", False)),
             "elapsed_ms": round((time.perf_counter() - t0) * 1000.0, 2),
-            "policy_ctx": policy_ctx, "query_tokens": q_tokens,
-            "trace": {"daemon_timeout": timed_out, "bm25_hits": len(bm25_scores), "policy": p_trace},
+            "policy_ctx": policy_ctx, "query_tokens": q_tokens, "trace": trace,
         }
     finally:
         conn.close()
-
-
-@vault_clock
-def run_session_hook_recall_v4(
-    conversation_id: str,
-    raw_user_input: str,
-    workspace_paths: Sequence[str] = (),
-    top_k: int | None = None,
-    timeout: float | None = None,
-    use_daemon: bool = True,
-    use_reranker: bool | None = None,
-    profile_dir: Path | str | None = None,
-    sock_path: Path | None = None,
-    env: Mapping[str, str] | None = None,
-    hook_payload: dict[str, Any] | None = None,
-    client: str = "",
-    now_ts: float | None = None,
-) -> str:
-    """V4 session-aware hook recall with <=2 SQLite connects, rolling topic_anchor & /compact dedup."""
-    t0 = time.perf_counter()
-    if not raw_user_input or not raw_user_input.strip() or not privacy_policy(raw_user_input).retrieve:
-        return ""
-    paths = VaultPaths.from_dir(profile_dir)
-    if not paths.index_db.is_file():
-        return ""
-
-    cfg = load_config(paths)
-    ret_cfg = cfg.get("retrieval") or {}
-    win_minutes = int(ret_cfg.get("dedup_window_minutes", 30))
-    win_turns = int(ret_cfg.get("dedup_window_turns", 8))
-
-    cur_ts = time.time() if now_ts is None else float(now_ts)
-    conv_id = (conversation_id or "").strip()
-    eff_client = client or (conv_id.split(":", 1)[0].strip().lower() if ":" in conv_id else "")
-
-    with RuntimeSession(paths.runtime_db, timeout=0.25, busy_ms=120) as rt:
-        if is_worker_or_subagent(raw_user_input, env=env, hook_payload=hook_payload):
-            rt.insert_recall_log("skipped", "worker", (time.perf_counter() - t0) * 1000.0, 0, "", 0.0, client=eff_client)
-            rt.commit()
-            return ""
-
-        clean_q = extract_clean_query(raw_user_input)
-        reason = skip_query_reason(clean_q, env=env, hook_payload=hook_payload)
-        if reason:
-            rt.insert_recall_log("skipped", reason, (time.perf_counter() - t0) * 1000.0, 0, "", 0.0, client=eff_client)
-            rt.commit()
-            return ""
-
-        input_hash = hashlib.sha256(clean_q.encode("utf-8")).hexdigest()
-        turn_seq, topic_anchor = 1, ""
-        window_map: dict[str, list[Any]] = {}
-        suppressed_ids: set[str] = set()
-        slide_hist: list[list[str]] = []
-        slide_flat: list[str] = []
-
-        if conv_id:
-            prev = rt.get_dedup(conv_id)
-            if prev:
-                if prev["last_input_hash"] == input_hash and 0 <= cur_ts - prev["updated_at"] < win_minutes * 60:
-                    rt.insert_recall_log(
-                        "skipped", "duplicate_input", (time.perf_counter() - t0) * 1000.0, 0, "", 0.0, client=eff_client
-                    )
-                    rt.commit()
-                    return ""
-                turn_seq = prev["turn_seq"] + 1
-                if not 0 <= cur_ts - prev["updated_at"] < win_minutes * 60:
-                    prev["topic_anchor"] = ""
-                    prev["sliding_entities_json"] = "[]"
-                    prev["injected_window_json"] = "{}"
-                topic_anchor = safe_anchor(prev["topic_anchor"])
-                window_map, suppressed_ids = parse_injected_window(
-                    prev["injected_window_json"], cur_ts, turn_seq,
-                    window_minutes=win_minutes, window_turns=win_turns,
-                )
-                slide_hist, slide_flat = parse_sliding_entities(prev["sliding_entities_json"])
-
-        # Expand retrieval & policy signals with recent topic_anchor ONLY for short anaphora queries.
-        is_anaph = _is_short_anaphora(clean_q) and bool(topic_anchor)
-        eff_q = build_contextual_query(clean_q, topic_anchor) if is_anaph else clean_q
-        res = retrieve_v4(
-            query=eff_q, policy_query=eff_q if is_anaph else clean_q, profile_dir=paths.root,
-            workspace_paths=workspace_paths, sliding_entities=slide_flat, top_k=top_k, use_daemon=use_daemon,
-            use_reranker=use_reranker, sock_path=sock_path, exclude_ids=suppressed_ids,
-            timeout=timeout, env=env, hook_payload=hook_payload,
-        )
-        hits: list[dict[str, Any]] = res["hits"]
-        pctx: PolicyContext | None = res["policy_ctx"]
-        cur_ents = list(pctx.query_entities) + list(pctx.cwd_entities) if pctx is not None else []
-        cwd_matched = bool(pctx and pctx.cwd_entities)
-
-        # Rolling topic_anchor: update whenever a substantive non-anaphora query (>=10 non-ws chars) arrives
-        nonws_len = len(re.sub(r"\s+", "", clean_q))
-        if (nonws_len >= 10 and not _is_short_anaphora(clean_q)) or not topic_anchor:
-            topic_anchor = safe_anchor(clean_q)
-
-        block, shown = render_recall_block(hits)
-        hits = [h for h in hits if h["mem_id"] in shown]
-        if conv_id:
-            new_win_json = update_injected_window(window_map, shown, cur_ts, turn_seq)
-            new_slide_json = update_sliding_entities(slide_hist, cur_ents, window=3)
-            rt.upsert_dedup(
-                conversation_id=conv_id, turn_seq=turn_seq, last_input_hash=input_hash,
-                topic_anchor=topic_anchor, injected_ids=",".join(shown),
-                sliding_entities_json=new_slide_json, injected_window_json=new_win_json, updated_at=cur_ts,
-            )
-
-        rt.insert_recall_log(
-            mode=res["mode"], skip_reason=res["skip_reason"],
-            elapsed_ms=(time.perf_counter() - t0) * 1000.0, hit_count=len(hits),
-            hit_ids=",".join(h["mem_id"] for h in hits),
-            top_fused=max((float(h["fused"]) for h in hits), default=0.0),
-            client=eff_client, cwd_matched=cwd_matched,
-            policy_pruned=int(res["policy_pruned"]), rerank_ms=float(res["rerank_ms"]),
-        )
-        rt.commit()
-        return block
 
 
 __all__ = [
@@ -334,6 +235,8 @@ __all__ = [
     "format_hit_preserving_inference",
     "format_recall_block_v4",
     "load_entity_registry",
+    "local_bm25_query",
+    "render_recall_block",
     "parse_injected_window",
     "parse_sliding_entities",
     "retrieve_v4",

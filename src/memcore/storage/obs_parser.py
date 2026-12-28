@@ -15,9 +15,18 @@ from memcore.retrieval.tokenizer import (
 
 from memcore.storage.chunk_text import compose_searchable_text, render_chunk_display
 
+NUMBERED_ENTRY = re.compile(r"^\d+\.\s+")
 BOLD_TITLE_RE = re.compile(r"^\*\*([^*]+)\*\*\s*")
 DATE_IN_TEXT_RE = re.compile(r"\b(\d{4}-\d{2}-\d{2})\b")
 MEM_KV_RE = re.compile(r'(\w+)=(?:"([^"]*)"|([^\s]+))')
+
+
+# Exactly the observation fields persisted by index_sync (no vectors or scores).
+SOURCE_FIELDS = (
+    "mem_id", "doc_path", "doc_date", "section", "memory_type", "status",
+    "title", "fact", "inference", "content_hash", "source_span", "entity_ids",
+    "superseded_by", "valid_from", "valid_until", "retracted_at",
+)
 
 
 @dataclass
@@ -155,37 +164,94 @@ def parse_observation_file(
     path: Path,
     profile_dir: Path | None = None,
     include_inactive: bool = False,
+    *, wanted_ids=None,
 ) -> list[ObservationChunk]:
     """Parse an `observations/YYYY-MM-DD.md` file into structured bi-temporal chunks."""
     _ = profile_dir
     rel_path = f"observations/{path.name}"
     m_date = re.match(r"^(\d{4}-\d{2}-\d{2})\.md$", path.name)
     doc_date = m_date.group(1) if m_date else path.stem
-    return parse_observation_text(path.read_text(encoding="utf-8", errors="replace"), rel_path, doc_date, include_inactive)
+    text = path.read_text(encoding="utf-8", errors="replace")
+    return parse_observation_text(text, rel_path, doc_date, include_inactive, wanted_ids=wanted_ids)
 
 
-def parse_observation_text(text, rel_path, doc_date, include_inactive=False):
-    lines = text.splitlines()
+def _unambiguous_active(raw_text: str) -> bool:
+    """Import is tolerant. Automatic recall must reject damaged or conflicting metadata."""
+    seen = set()
+    for tag in MEM_COMMENT_RE.finditer(raw_text):
+        body = tag.group(1)
+        end = 0
+        for match in MEM_KV_RE.finditer(body):
+            key, quoted, plain = match.groups()
+            key = key.lower()
+            if key in seen or body[end:match.start()].strip() or (end and end == match.start()):
+                return False
+            if key == "status" and (quoted or plain or "").strip().lower() != "active":
+                return False
+            end = match.end()
+            seen.add(key)
+        if body[end:].strip():
+            return False
+    return True
+
+
+def observation_entries(text):
+    """Yield the zero-based first line, section and contiguous entry lines before metadata parsing."""
+    section, start, buf = "", 0, []
+    for i, line in enumerate(text.splitlines()):
+        stripped = line.strip()
+        heading = stripped.startswith("## ")
+        number = NUMBERED_ENTRY.match(stripped) if section == "样本" else None
+        bullet = section == "观察中" and stripped.startswith("- ")
+        if heading or not stripped or number or bullet:
+            if buf:
+                yield start, section, buf
+            buf = []
+            if heading:
+                section = "样本" if "今日样本" in stripped else "观察中" if "观察中" in stripped else ""
+            elif number or bullet:
+                start = i
+                buf = [stripped[number.end():] if number else stripped[2:].strip()]
+        elif buf:
+            buf.append(stripped)
+    if buf:
+        yield start, section, buf
+
+
+def parse_observation_text(text, rel_path, doc_date, include_inactive=False, *, wanted_ids=None, strict=False):
+    # Explicit IDs must occur literally in the joined entry. Generated IDs
+    # contain "#" and require hashing every entry to preserve occurrence counts.
+    # Joining stripped lines inserts a space, so a whitespace-free literal
+    # must already occur in the decoded text. Never consume one-shot inputs.
+    if not strict and type(wanted_ids) in (set, frozenset) and 0 < len(wanted_ids) <= 10:
+        if (all(type(mid) is str and mid and "#" not in mid and not re.search(r"\s", mid)
+                for mid in wanted_ids) and not any(mid in text for mid in wanted_ids)):
+            return []
+    wanted = None
+    if wanted_ids and all("#" not in mid for mid in wanted_ids):
+        ids = "|".join(map(re.escape, wanted_ids))
+        # Avoid fully parsing e.g. row10..row19999 when a Hook wants row1.
+        wanted = re.compile(rf'(?:{ids})(?=\s|"|-->|$)' if strict else ids)
 
     chunks: list[ObservationChunk] = []
     seen_hashes: dict[str, int] = {}
-    section = ""
-    current_buf: list[str] = []
-    current_kind = ""
 
-    def flush() -> None:
-        if not current_buf or not current_kind:
+    def flush(current_kind, current_buf) -> None:
+        raw_text = current_buf[0] if len(current_buf) == 1 else " ".join(current_buf)
+        raw_text = raw_text.strip()
+        if wanted and not wanted.search(raw_text):
             return
-        raw_text = " ".join(part.strip() for part in current_buf if part.strip()).strip()
         if not raw_text:
             return
 
         meta = parse_inline_metadata(raw_text, doc_date)
+        if strict and meta["status"] == "active" and not _unambiguous_active(raw_text):
+            meta["status"] = "invalid"
         if not include_inactive and meta["status"] != "active":
             return
 
         clean_text, src_keys = strip_provenance_comments(raw_text)
-        if not clean_text:
+        if not clean_text and not (strict and meta["mem_id"]):
             return
 
         title, pure_fact, inference = split_title_fact_inference(clean_text)
@@ -221,40 +287,30 @@ def parse_observation_text(text, rel_path, doc_date, include_inactive=False):
             )
         )
 
-    for line in lines:
-        stripped = line.strip()
-        if stripped.startswith("## "):
-            flush()
-            current_buf = []
-            if "今日样本" in stripped:
-                section = "样本"
-            elif "观察中" in stripped:
-                section = "观察中"
-            else:
-                section = ""
-            current_kind = section
-            continue
-
-        if not section or not stripped:
-            if not stripped and current_buf:
-                flush()
-                current_buf = []
-            continue
-
-        if section == "样本":
-            if re.match(r"^\d+\.\s+", stripped):
-                flush()
-                current_buf = [re.sub(r"^\d+\.\s+", "", stripped)]
-                current_kind = "样本"
-            elif current_buf:
-                current_buf.append(stripped)
-        elif section == "观察中":
-            if stripped.startswith("- "):
-                flush()
-                current_buf = [stripped[2:].strip()]
-                current_kind = "观察中"
-            elif current_buf:
-                current_buf.append(stripped)
-
-    flush()
+    for _, current_kind, current_buf in observation_entries(text):
+        flush(current_kind, current_buf)
     return chunks
+
+
+def unique_observations(paths, writes=None, *, strict=False):
+    """Read the proposed Markdown set, including tombstones, before publishing it."""
+    writes = writes or {}
+    files = set(paths.observations_dir.glob("*.md"))
+    files.update(p for p in writes if p.parent == paths.observations_dir and p.suffix == ".md")
+    seen = {}
+    for path in sorted(files):
+        if strict:
+            if path.resolve(strict=True) != path or not path.is_file():
+                raise OSError("Unsafe observation path")
+            rows = parse_observation_text(path.read_text(encoding="utf-8"), f"observations/{path.name}",
+                                          path.stem, True, strict=True)
+        elif path in writes:
+            rows = parse_observation_text(writes[path], f"observations/{path.name}", path.stem, True)
+        else:
+            rows = parse_observation_file(path, paths.root, include_inactive=True)
+        for row in rows:
+            if row.mem_id in seen:
+                identifier = "" if strict else " " + row.mem_id
+                raise ValueError(f"Duplicate mem_id{identifier} in {seen[row.mem_id]} and {path.name}")
+            seen[row.mem_id] = path.name
+            yield row

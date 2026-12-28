@@ -8,7 +8,7 @@ from __future__ import annotations
 import json
 import re
 from collections.abc import Sequence
-from typing import Any
+from typing import Any, NamedTuple
 
 from memcore.retrieval.tokenizer import strip_provenance_comments, tokenize_for_fts
 from memcore.storage.chunk_text import render_chunk_display
@@ -88,6 +88,53 @@ def update_sliding_entities(history: list[list[str]], cur_entities: Sequence[str
     return json.dumps(nxt, ensure_ascii=False, separators=(",", ":"))
 
 
+class EvidenceIdentity(NamedTuple):
+    entities: frozenset[str]
+    codes_nums: frozenset[str]
+
+
+_MONTHS = "jan feb mar apr may jun jul aug sep oct nov dec".split()
+_IDENTIFIER = re.compile(
+    r"(?P<date>\d{4}-\d{2}-\d{2}|\d{1,2}:\d{2})"
+    r"|(?P<month>1[0-2]|0?[1-9])月"
+    r"|(?<![a-z])(?P<english>jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|May|jun(?:e)?|jul(?:y)?|"
+    r"aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)(?![a-z])"
+    r"|(?<![a-z0-9])(?P<version>v\d+(?:\.\d+)*)(?![a-z0-9])"
+    r"|(?<![a-z0-9])(?P<code>(?:[a-z]+[-_])*[a-z]+[-_]?\d+[a-z0-9_-]*)(?![a-z0-9])"
+    r"|(?P<station>(?:站号|编号|(?<![a-z])(?:station|id)|#)\s*[:：#-]?\s*\d+)"
+    r"|(?P<value>[-+]?\d+(?:\.\d+)?\s*(?:号站|站|号|箱|件|分钟|小时|秒|天|米|公斤|元|度|%|℃|°c|"
+    r"(?:kg|g|km|cm|mm|m|ms|s|gb|mb|kb|ml|kw|w|min(?:ute)?s?|hours?|degrees? celsius)(?![a-z])))",
+    re.I,
+)
+
+
+def _evidence_identity(cand):
+    # Only objective text can establish a business date. doc_date is ingestion metadata.
+    text = " ".join(filter(None, (cand.get("title"), cand.get("fact")))) or cand.get("text", "")
+    codes = set()
+    for match in _IDENTIFIER.finditer(text or ""):
+        token = re.sub(r"\s+", "", match[0].lower())
+        if match["version"]:
+            token = re.sub(r"(?:\.0)+$", "", token)
+        elif match["month"]:
+            token = f"month:{int(match['month'])}"
+        elif match["english"]:
+            if match[0] == "may":  # modal verb
+                continue
+            token = f"month:{1 + _MONTHS.index(token[:3])}"
+        elif match["station"]:
+            token = "id:" + re.search(r"\d+", token)[0]
+        codes.add(token)
+    entities = frozenset(e.strip() for e in cand.get("entity_ids") or () if e.strip())
+    return EvidenceIdentity(entities, frozenset(codes))
+
+
+def _same_evidence(a, b):
+    if a.entities and b.entities and a.entities.isdisjoint(b.entities):
+        return False
+    return a.codes_nums == b.codes_nums
+
+
 def apply_mmr(
     candidates: list[dict[str, Any]],
     pair_sims: dict[str, float],
@@ -104,30 +151,54 @@ def apply_mmr(
 
     def _sim(a_id: str, b_id: str) -> float:
         key = f"{a_id}|{b_id}"
+        if key not in pair_sims:
+            key = f"{b_id}|{a_id}"
         if key in pair_sims:
             return float(pair_sims[key])
         ta, tb = tok_cache[a_id], tok_cache[b_id]
         union = len(ta | tb)
         return (len(ta & tb) / union) if union > 0 else 0.0
 
+    identities = {}
+
+    def identity(item):
+        mid = item["mem_id"]
+        if mid not in identities:
+            identities[mid] = _evidence_identity(item)
+        return identities[mid]
+
     pool = list(candidates)
     selected = pool[:preserve_first]
     pool = pool[preserve_first:]
 
-    while pool and len(selected) < top_k:
-        best_idx = -1
-        best_val = -1e9
-        for i, cand in enumerate(pool):
-            max_sim = max(_sim(cand["mem_id"], s["mem_id"]) for s in selected)
-            if max_sim >= hard_dup_thresh:
-                continue
-            mmr_score = lam * float(cand.get("fused", 0.0)) - (1.0 - lam) * max_sim
-            if mmr_score > best_val:
-                best_val = mmr_score
-                best_idx = i
-        if best_idx < 0:
-            break
-        selected.append(pool.pop(best_idx))
+    deferred = []
+    for filling in (False, True):
+        if filling:
+            pool = deferred
+        while pool and len(selected) < top_k:
+            remaining = []
+            best_idx = -1
+            best_val = float("-inf")
+            for cand in pool:
+                max_sim = -1.0
+                for sel in selected:
+                    sim = _sim(cand["mem_id"], sel["mem_id"])
+                    if sim >= hard_dup_thresh and _same_evidence(identity(cand), identity(sel)):
+                        break  # A true duplicate of any selection is permanently removed.
+                    max_sim = max(max_sim, sim)
+                else:
+                    if not filling and max_sim >= hard_dup_thresh:
+                        deferred.append(cand)
+                        continue
+                    remaining.append(cand)
+                    score = lam * float(cand.get("fused", 0.0)) - (1.0 - lam) * max_sim
+                    if score > best_val:
+                        best_val = score
+                        best_idx = len(remaining) - 1
+            if best_idx < 0:
+                break
+            selected.append(remaining.pop(best_idx))
+            pool = remaining
     return selected
 
 

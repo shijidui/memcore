@@ -34,6 +34,12 @@ def _walk_json_private(obj: Any) -> bool:
     if isinstance(obj, list):
         return any(_walk_json_private(item) for item in obj)
     if isinstance(obj, dict):
+        # A structured citation is one turn, even if its text imitates another header.
+        if (isinstance(obj.get("role"), str)
+                and obj["role"].strip().lower() in ("user", "boss")
+                and isinstance(obj.get("turn"), str)
+                and not privacy_policy(obj["turn"]).remote):
+            return True
         return any(_walk_json_private(val) for val in obj.values())
     return False
 

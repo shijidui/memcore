@@ -7,6 +7,39 @@ env:
   PYTHONDONTWRITEBYTECODE: "1"
 
 jobs:
+  frontend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: ui/package-lock.json
+      - name: Security scan UI source
+        run: |
+          if grep -rnE 'dangerouslySetInnerHTML|innerHTML|outerHTML|document\.write|eval\s*\(|new Function' ui/src/; then
+            echo "Forbidden DOM/eval sink detected in ui/src"
+            exit 1
+          fi
+      - name: Install, typecheck, build, and verify deterministic static bundle
+        working-directory: ui
+        run: |
+          npm ci --no-audit --no-fund
+          npm run typecheck
+          npm run build
+      - name: Verify committed static assets match clean build
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          static = Path("src/memcore/ui/static")
+          assert sorted(p.name for p in static.iterdir()) == ["app.js", "index.html", "styles.css"]
+          PY
+          git diff --exit-code -- src/memcore/ui/static/
+
   test:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
@@ -45,7 +78,7 @@ jobs:
               source = Path(doc).read_text(encoding="utf-8")
               assert source.strip() and not forbidden.search(source), doc
           project = tomllib.loads(Path("pyproject.toml").read_text(encoding="utf-8"))["project"]
-          assert project["version"] == "0.5.0"
+          assert project["version"] == "0.6.0"
           PY
 
       - name: Build once and verify wheel contents
@@ -61,8 +94,8 @@ jobs:
               assert archive.testzip() is None
               for asset in ("index.html", "styles.css", "app.js"):
                   assert archive.read("memcore/ui/static/" + asset).strip()
-              metadata = archive.read("memcore-0.5.0.dist-info/METADATA").decode().splitlines()
-              assert "Version: 0.5.0" in metadata and "Name: memcore" in metadata
+              metadata = archive.read("memcore-0.6.0.dist-info/METADATA").decode().splitlines()
+              assert "Version: 0.6.0" in metadata and "Name: memcore" in metadata
           digest = hashlib.sha256(wheel.read_bytes()).hexdigest()
           print(wheel.name, digest)
           with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as env:
