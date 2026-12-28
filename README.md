@@ -1,12 +1,14 @@
 <div align="center">
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/memcore-mark-dark.svg">
-  <source media="(prefers-color-scheme: light)" srcset="docs/assets/memcore-mark-light.svg">
-  <img alt="MemCore" src="docs/assets/memcore-mark-light.svg" width="96" height="96">
-</picture>
+<p>
+  <a href="docs/assets/memcore-mark-light.svg#gh-light-mode-only"><img alt="MemCore" src="docs/assets/memcore-mark-light.svg#gh-light-mode-only" width="96" height="96"></a>
+  <a href="docs/assets/memcore-mark-dark.svg#gh-dark-mode-only"><img alt="MemCore" src="docs/assets/memcore-mark-dark.svg#gh-dark-mode-only" width="96" height="96"></a>
+</p>
 
-<h1>MemCore</h1>
+<p>
+  <a href="docs/assets/memcore-wordmark-light.svg#gh-light-mode-only"><img alt="MemCore" src="docs/assets/memcore-wordmark-light.svg#gh-light-mode-only" height="40"></a>
+  <a href="docs/assets/memcore-wordmark-dark.svg#gh-dark-mode-only"><img alt="MemCore" src="docs/assets/memcore-wordmark-dark.svg#gh-dark-mode-only" height="40"></a>
+</p>
 
 <p><strong>A calm, local-first Markdown memory vault for your AI coding agents.</strong><br/>
 Share one inspectable long-term memory across <strong>Antigravity</strong>, <strong>Claude Code</strong>, and <strong>Codex</strong> —<br/>
@@ -33,11 +35,8 @@ zero cloud account, zero LLM key to start, and always reversible.</p>
 <br/>
 
 <p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/ui-memories-dark.png">
-    <source media="(prefers-color-scheme: light)" srcset="docs/assets/ui-home-light.png">
-    <img alt="MemCore local workbench showing memories in the 3D orbital archive" src="docs/assets/ui-home-light.png" width="100%">
-  </picture>
+  <a href="docs/assets/ui-home-light.png#gh-light-mode-only"><img alt="MemCore local workbench showing memories in the 3D orbital archive" src="docs/assets/ui-home-light.png#gh-light-mode-only" width="100%"></a>
+  <a href="docs/assets/ui-memories-dark.png#gh-dark-mode-only"><img alt="MemCore local workbench showing memories in the 3D orbital archive (dark mode)" src="docs/assets/ui-memories-dark.png#gh-dark-mode-only" width="100%"></a>
 </p>
 
 ---

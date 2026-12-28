@@ -30,6 +30,8 @@ DOC_ASSETS = {
 DOC_SVGS = {
     "docs/assets/memcore-mark-light.svg",
     "docs/assets/memcore-mark-dark.svg",
+    "docs/assets/memcore-wordmark-light.svg",
+    "docs/assets/memcore-wordmark-dark.svg",
 }
 PUBLIC_DOCS = {
     "docs/install.md",

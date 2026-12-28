@@ -77,7 +77,8 @@ jobs:
           for doc in ("README.md", "README_zh.md", "LICENSE", "pyproject.toml",
                       "docs/install.md", "docs/clients.md", "docs/advanced.md", "docs/architecture.md",
                       "docs/zh/install.md", "docs/zh/clients.md", "docs/zh/advanced.md", "docs/zh/architecture.md",
-                      "docs/assets/memcore-mark-light.svg", "docs/assets/memcore-mark-dark.svg"):
+                      "docs/assets/memcore-mark-light.svg", "docs/assets/memcore-mark-dark.svg",
+                      "docs/assets/memcore-wordmark-light.svg", "docs/assets/memcore-wordmark-dark.svg"):
               source = Path(doc).read_text(encoding="utf-8")
               assert source.strip() and not forbidden.search(source), doc
           project = tomllib.loads(Path("pyproject.toml").read_text(encoding="utf-8"))["project"]
