@@ -1,150 +1,255 @@
-# MemCore
+<div align="center">
 
-[English](README.md) · **v0.6.0** · Python 3.11+ · [MIT 许可](LICENSE)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/memcore-mark-dark.svg">
+  <source media="(prefers-color-scheme: light)" srcset="docs/assets/memcore-mark-light.svg">
+  <img alt="MemCore" src="docs/assets/memcore-mark-light.svg" width="96" height="96">
+</picture>
 
-**面向 AI 编程助手的本地优先、纯 Markdown 长期记忆库——无需云端服务、零 LLM 密钥即可上手，内置本地 Web 工作台。**
+<h1>MemCore</h1>
 
-MemCore 为 **Antigravity**、**Claude Code** 和 **Codex** 提供共享的个人长期记忆底座：全部原始事实以人类可读的 Markdown 保存在你的本机目录（`PROFILE.md`、`working.md` 与按日记录的 `observations/YYYY-MM-DD.md`），由可无损重建的本地 SQLite FTS5 + 可选 ONNX 向量索引驱动毫秒级检索。
+<p><strong>面向 AI 编程助手的冷静、透明、纯 Markdown 本地记忆本。</strong><br/>
+让 <strong>Antigravity</strong>、<strong>Claude Code</strong> 与 <strong>Codex</strong> 共享同一份可读可改的本机长期记忆——<br/>
+无需云端账号、零 LLM 密钥即可上手，每一条记忆都看得见、改得了、随时可撤回。</p>
+
+<p>
+  <a href="README.md">English</a> ·
+  <strong>v0.6.0</strong> ·
+  Python 3.11+ ·
+  macOS / Linux / Windows ·
+  <a href="LICENSE">MIT 许可</a>
+</p>
+
+<p>
+  <a href="#安装">安装</a> ·
+  <a href="#3-分钟快速上手">3 分钟快速上手</a> ·
+  <a href="#第-2-步接入-ai-编程助手">接入 AI 助手</a> ·
+  <a href="#接下来按需配置什么">后续配置路线</a> ·
+  <a href="docs/zh/architecture.md">架构与原理</a>
+</p>
+
+</div>
+
+<br/>
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/ui-memories-dark.png">
+    <source media="(prefers-color-scheme: light)" srcset="docs/assets/ui-home-light.png">
+    <img alt="MemCore 本地工作台 3D 轨道记忆画廊" src="docs/assets/ui-home-light.png" width="100%">
+  </picture>
+</p>
 
 ---
 
-## 本地工作台预览
+## 为什么做 MemCore？
 
-运行 `memcore ui` 即可打开仅监听本机回环（`127.0.0.1`）的工作台：严格 CSP、三态浅/深色主题、中英文切换，且**运行时不依赖 Node.js**。
+日常在 **Claude Code**、**Codex** 和 **Antigravity** 之间切换时，你不得不一遍遍重复自己的沟通偏好、工程红线和项目约定；而平台自带的云端记忆往往是黑盒——你看不到它记了什么、不知道为什么被塞进上下文，记错了也难以干净撤回。
 
-| 记忆空间 | 显式搜索与未确认参考提示 |
-| --- | --- |
-| ![MemCore 记忆空间](docs/assets/ui-home-light.png) | ![MemCore 显式搜索](docs/assets/ui-memories-light.png) |
+MemCore 把 AI 长期记忆做成一本**只存在你电脑上的个人工程笔记本**：
+
+- **纯 Markdown 就是唯一事实源**：每条记忆都是 `observations/YYYY-MM-DD.md` 里清清楚楚的一行文本，配合 `PROFILE.md` 与 `working.md`，任何编辑器都能直接看和改；`.index/index.sqlite` 只是派生索引，随时可以无损重建。
+- **AI 记住了什么一眼可见，随时安全撤回**：软撤回只在原 Markdown 行做状态标记（绝不删行），先预览影响范围再执行，在 `memcore ui` 里一键就能恢复。
+- **不确定的匹配绝不装确定**：主动搜索时如果只找到相近版本（例如搜 `AtlasDB v2.5` 而记忆里只有 `v2.4`），工作台和 CLI 会明确给出「未确认参考提示」，绝不糊弄。
+- **零 LLM 密钥开箱即用，进阶能力默认全关**：安装后即可零依赖运行记录、搜索与本地 Web 工作台；本地语义向量、持续会话采集、大模型自动提炼与 Git 自动备份在新库上全部默认**关闭**，按需逐项开启。
+
+<p align="center">
+  <img alt="MemCore 显式搜索展示 AtlasDB v2.5 与 v2.4 的未确认参考透明提示" src="docs/assets/ui-memories-light.png" width="92%">
+</p>
+<p align="center">
+  <sub>主动搜索 <code>AtlasDB v2.5</code> 时，命中相近的 <code>v2.4</code> 约束并清晰标出「Related reference — match unconfirmed」。</sub>
+</p>
+
+---
+
+## 安装
+
+> [!IMPORTANT]
+> **请勿执行 `pip install memcore`。** PyPI 上的 `memcore` 同名包属于其他作者，并非本项目。请直接通过下方官方 GitHub Release wheel 安装（纯 Python 3.11+、零第三方依赖、已内置 Web 工作台静态资源）。
+
+### macOS
+
+**推荐（使用 [`uv`](https://docs.astral.sh/uv/) 一行安装——自动建隔离环境并把 `memcore` 加入 `PATH`）：**
+
+```sh
+uv tool install https://github.com/shijidui/memcore/releases/download/v0.6.0/memcore-0.6.0-py3-none-any.whl
+```
 
 <details>
-<summary>深色主题预览（记忆库工作台）</summary>
+<summary>或仅用系统自带 Python 3.11+ 安装（<code>venv</code> + <code>pip</code>，无需额外工具）</summary>
 
-![MemCore 深色模式](docs/assets/ui-memories-dark.png)
+```sh
+python3 -m venv "$HOME/.memcore-venv"
+"$HOME/.memcore-venv/bin/pip" install https://github.com/shijidui/memcore/releases/download/v0.6.0/memcore-0.6.0-py3-none-any.whl
+"$HOME/.memcore-venv/bin/memcore" --help
+```
+
+想在任意终端直接输入 `memcore`，将 `"$HOME/.memcore-venv/bin"` 加入 `~/.zshrc` 的 `PATH`，或软链到 `~/.local/bin/memcore` 即可。
 
 </details>
 
----
+### Linux
 
-## 核心设计特点
-
-- **纯 Markdown 是唯一事实源**：每条记忆都是清晰可审阅的 Markdown 文本，`.index/index.sqlite` 只是派生索引，随时可无损重建。
-- **零 LLM 冷启动闭环**：安装后直接用 `memcore remember` 记下偏好或项目决定，立刻可查，打开 `memcore ui` 就能浏览、编辑和撤回，无需先配大模型 API。
-- **双模式检索解耦（`explicit` 与 `hook`）**：
-  - **显式搜索**（`memcore search`、MCP `memory_search`、Web 工作台）：面向主动查询，最大化跨日期、跨维度与双证据召回，不被 Hook 自动注入门禁误杀。
-  - **Hook 自动召回**（IDE/终端钩子）：保持克制精准，通用技术提问直接短路，绝不往对话里塞入无关背景。
-- **安全可逆**：软撤回只在原 Markdown 行追加撤回标记（绝不删行），先预览下游影响再执行，随时可在「记忆 → 已撤回」或「设置」中一键恢复。
-- **四项独立授权默认全关**：持续会话采集、LLM 自动提炼、Git 自动备份与本地向量模型在新库上全部默认关闭，按需显式开启。
-
----
-
-## 60 秒快速上手
-
-在虚拟环境中安装轻量核心（零重型 ML 依赖）：
+**推荐（使用 [`uv`](https://docs.astral.sh/uv/) 一行安装）：**
 
 ```sh
-python -m pip install --no-deps .
+uv tool install https://github.com/shijidui/memcore/releases/download/v0.6.0/memcore-0.6.0-py3-none-any.whl
 ```
 
-### 1. 初始化记忆库并记下第一条记忆（无需 LLM）
-
-安装态默认使用 `~/MemCore`（随时可通过 `--vault` 或 `MEMCORE_VAULT` 指定其他目录）：
+<details>
+<summary>或仅用系统自带 Python 3.11+ 安装（<code>venv</code> + <code>pip</code>，无需额外工具）</summary>
 
 ```sh
-memcore setup --vault "$HOME/MemCore" --non-interactive --lang zh \
-  --first-memory "偏好结论先行、附可复跑命令的简洁沟通方式" \
-  --first-title "沟通偏好" --first-type preference
+python3 -m venv "$HOME/.memcore-venv"
+"$HOME/.memcore-venv/bin/pip" install https://github.com/shijidui/memcore/releases/download/v0.6.0/memcore-0.6.0-py3-none-any.whl
+"$HOME/.memcore-venv/bin/memcore" --help
 ```
 
-### 2. 在终端随手记住与搜索
+将 `"$HOME/.memcore-venv/bin"` 加入 `~/.bashrc` 或 `~/.zshrc` 的 `PATH`，或软链到 `~/.local/bin/memcore`。Debian / Ubuntu 如提示缺少 `venv`，先安装 `python3-venv`。
+
+</details>
+
+### Windows（PowerShell）
+
+**推荐（使用 [`uv`](https://docs.astral.sh/uv/) 一行安装）：**
+
+```powershell
+uv tool install https://github.com/shijidui/memcore/releases/download/v0.6.0/memcore-0.6.0-py3-none-any.whl
+```
+
+<details>
+<summary>或仅用系统自带 Python 3.11+ 安装（<code>venv</code> + <code>pip</code>，无需额外工具）</summary>
+
+```powershell
+py -3.11 -m venv "$env:USERPROFILE\.memcore-venv"
+& "$env:USERPROFILE\.memcore-venv\Scripts\pip.exe" install https://github.com/shijidui/memcore/releases/download/v0.6.0/memcore-0.6.0-py3-none-any.whl
+& "$env:USERPROFILE\.memcore-venv\Scripts\memcore.exe" --help
+```
+
+每次打开 PowerShell 时可激活环境（`& "$env:USERPROFILE\.memcore-venv\Scripts\Activate.ps1"`），或将 `%USERPROFILE%\.memcore-venv\Scripts` 加入用户 `PATH`。
+
+</details>
+
+任意平台验证安装成功：
 
 ```sh
-memcore remember "所有测试必须运行在隔离临时目录，严禁污染生产库" \
-  --title "测试隔离原则" --type hard_constraint --entity atlas_db --vault "$HOME/MemCore" --no-daemon
-
-memcore search "隔离临时目录" --vault "$HOME/MemCore" --no-daemon
+memcore --help
 ```
 
-所有面向用户的 CLI 命令默认输出简洁可读的中文/英文结果（可用 `--lang zh|en` 指定），同时完整保留 `--json` 供脚本与 Agent 调用。
-
-### 3. 打开本地 Web 工作台
-
-```sh
-memcore ui --vault "$HOME/MemCore" --no-daemon
-```
-
-打开终端输出的一次性本机链接，即可在「记忆 / 画像 / 设置」三个空间里浏览与搜索记忆、按需展开高级调试对比显式搜索与 Hook 模拟、编辑个人画像（`§1, §3–§7`）与近期焦点、核对真实 AI 接入状态，或在「已撤回」视图中直接一键恢复记录。
-
----
-
-## 系统架构
-
-```mermaid
-flowchart LR
-    U[用户 / CLI / Web 工作台] -->|remember / edit / forget| MD["Markdown 事实源<br/>PROFILE.md · working.md · observations/"]
-    MD -->|四步崩溃安全提交 + WAL=0B| IDX[".index/index.sqlite<br/>FTS5 + 可选本地 BGE 向量"]
-    IDX --> RET["双模式检索引擎<br/>显式检索 · Hook 自动召回"]
-    RET --> UI["本地 Web 工作台<br/>127.0.0.1 + 严格 CSP"]
-    RET --> MCP["MCP 服务 (stdio)<br/>Antigravity · Claude · Codex"]
-    RET --> HOOK["轻量客户端 Hook<br/>< 25ms 冷启动"]
-```
-
-- **Markdown 事实源**：`PROFILE.md`（经本人确认的核心画像 `§1–§7`、私有规则 `§8`、待核对提案 `§9`）、`working.md`（近期主线）、`observations/YYYY-MM-DD.md`（不可变 `mem_id`、双时态状态与出处）。
-- **双库隔离**：`.index/index.sqlite`（可重建的全文与向量索引，同步后自动截断至 `WAL=0B`）与 `.index/runtime.sqlite`（采集游标、运行账本、召回日志、去重窗口）完全分离。
+需要 `pipx` 安装、加装本地语义向量 `[daemon]` 依赖、源码构建、版本升级或常见报错排查，请看 **[多平台安装与排障指南](docs/zh/install.md)**。
 
 ---
 
-## 接入 AI 编程助手
+## 3 分钟快速上手
 
-先在独立临时沙盒里预览 Hook 接线并实测三端召回（不改动真实记忆库）：
+安装后，MemCore 默认将记忆库存放在 **`~/MemCore`**（Windows 为 `%USERPROFILE%\MemCore`）。平时无需反复写 `--vault`，需要自定义目录时再用 `--vault` 或环境变量 `MEMCORE_VAULT` 覆盖。
 
-```sh
-memcore onboard --vault "$HOME/MemCore" --dry-run --verify-recall --print-mcp
-```
+### 第 1 步：先在本地跑通闭环（1 分钟，零 API Key，不改任何 AI 配置）
 
-确认无误后按需接入单个或多个客户端（`antigravity`、`claude`、`codex`）：
+**1. 初始化本地记忆库**（四项进阶自动化全部安全默认关闭）：
 
 ```sh
-memcore onboard --vault "$HOME/MemCore" --clients codex,claude --scheduler none
+memcore setup --non-interactive
 ```
 
-- **MCP 服务（stdio）**：运行 `memcore mcp --vault "$HOME/MemCore"`（可通过 `memcore onboard --vault "$HOME/MemCore" --dry-run --print-mcp --json` 打印完整客户端 JSON 配置）。
-- **一键体检**：随时运行 `memcore doctor --vault "$HOME/MemCore" --no-daemon` 检查索引、权限与 Hook 状态。
+**2. 记下第一条偏好，并立刻搜索出来：**
+
+```sh
+memcore remember "偏好结论先行、附可复跑命令；改代码坚持小步可回滚。" --title "沟通偏好" --type preference
+memcore search "可复跑命令"
+```
+
+终端真实输出示例：
+
+```text
+✓ 已保存并同步索引
+  ID    : 20261228-uc4e23475c6f1
+  文件  : observations/2026-12-28.md (preference)
+  标题  : 沟通偏好
+  内容  : 偏好结论先行、附可复跑命令；改代码坚持小步可回滚。
+
+检索模式: explicit (bm25_fallback, 3.15ms) · 命中: 1
+  1. [2026-12-28 · preference · 0.85] [沟通偏好] 偏好结论先行、附可复跑命令；改代码坚持小步可回滚。  #20261228-uc4e23475c6f1
+```
+
+打开 `~/MemCore/observations/2026-12-28.md`，你会看到这就是一份干干净净的纯文本 Markdown：
+
+```markdown
+# 2026-12-28 观察记录
+
+## 今日样本
+1. **沟通偏好** 偏好结论先行、附可复跑命令；改代码坚持小步可回滚。 <!-- mem:id=20261228-uc4e23475c6f1 type=preference src=manual:user -->
+```
+
+**3. 打开本地 Web 工作台**（仅监听 `127.0.0.1`，运行时不需要 Node.js）：
+
+```sh
+memcore ui
+```
+
+浏览器会自动打开工作台。你可以用 3D 轨道或网格总览查看记忆、在顶部胶囊框随时记录或搜索、编辑个人画像（`PROFILE.md`），或安全预览并撤回/恢复任意条目。
 
 ---
 
-## 可选本地语义向量服务（ONNX BGE）
+### 第 2 步：接入 AI 编程助手
 
-核心包默认使用 FTS5 词法检索即可开箱运行。如需本地混合语义召回（纯离线，不发外部请求），安装 `[daemon]` 可选依赖：
+**1. 先做零风险沙盒预演与召回自测**（不修改本机任何文件）：
 
 ```sh
-python -m pip install ".[daemon]"
-memcore init --vault "$HOME/MemCore" --model-source offline --model-dir ./bge-model
-memcore daemon --vault "$HOME/MemCore"
+memcore onboard --dry-run --verify-recall --print-mcp
 ```
 
-模型安装器会按固定 SHA-256 清单校验 `bge-small-zh-v1.5` 的 `model_quantized.onnx` 与 `tokenizer.json`（在线下载可用 `--model-source hf` 或 `mirror`，自定义本地 BGE 模型加 `--allow-custom-model`）。
+```text
+✓ 客户端与调度配置已处理 (dry_run)
+  更新文件数: 4
+  调度目标: daemon
+  沙盒召回验证: 通过 (0.04s)
+  已生成 MCP 配置片段（加 --json 查看完整 JSON）
+```
+
+**2. 正式接入你正在用的客户端**（支持 `antigravity`、`claude`、`codex`）：
+
+```sh
+memcore onboard --clients claude,codex --scheduler none
+```
+
+**3. 在真实对话里确认生效：**
+
+1. 重启对应 AI 客户端（接入 **Codex** 时，重启后在弹窗中确认授权两个 Hook）。
+2. 运行一次本地体检：
+   ```sh
+   memcore doctor --no-daemon
+   ```
+3. 新开一个对话，直接问它：*「你记得我的沟通偏好吗？」*——刚才记下的规则就会从 `~/MemCore` 被召回。
+
+想了解三端各自改动了哪个配置文件、**Hook 自动召回与 MCP 主动工具的区别**、完整 MCP JSON 片段及 Codex 核对清单，请看 **[接入 AI 编程助手指南](docs/zh/clients.md)**。
 
 ---
 
-## 隐私与四项显式授权
+## 接下来按需配置什么
 
-新记忆库在 `state/memcore.toml` 中默认关闭全部四项可选能力：
+跑通基础闭环后，你可以按实际需要逐级开启进阶能力。所有可选项在 `state/memcore.toml` 中默认**关闭**：
 
-| 能力 | 默认状态 | 显式授权方式 |
-| --- | --- | --- |
-| 本地向量模型 | 关闭 | `--model-source offline --model-dir DIR`（或 `hf` / `mirror`） |
-| 持续会话采集 | 关闭 | `--enable-ingest --sources claude,codex`（默认仅采集授权时刻之后的消息，也可用 `--start-after` 指定） |
-| 模型自动提炼 | 关闭 | `--enable-llm --llm-base-url URL --llm-model NAME`（仅配置密钥环境变量名或系统钥匙串服务名） |
-| Git 自动备份 | 关闭 | 在已有仓库中分别授权 `--enable-git`、`--git-auto-commit`、`--git-auto-push` |
-
-- **隐私跳过口令**：包含 `#私密`、`#不记`、`别记这轮` 或 `不要记这轮` 的内容会被自动排除在检索和持久化之外。
-- **一次性历史导入**：`memcore import --vault "$HOME/MemCore" --sources claude,codex --since-days 7` 默认仅做只读预览；只有显式传入 `--apply` 且已配置授权模型时才会写入记忆并推进游标。
-- **本地工作台安全边界**：仅绑定 `127.0.0.1:0`，严格校验 `Host`/`Origin`/`Sec-Fetch-Site`，一次性启动令牌在页面加载后立即通过 `history.replaceState` 清除，空闲超时自动关闭服务，且系统诊断严格采用白名单脱敏输出（不向浏览器暴露 `origin_url`、本机路径或堆栈）。
+| 阶段 | 解决什么问题 | 默认状态 | 详细文档 |
+| --- | --- | --- | --- |
+| **0 · 基础记忆库** | 纯 Markdown 记录 + 毫秒级 FTS5 搜索 + 本地 Web 工作台 | **默认开启** | 已在上方跑通 |
+| **1 · 接入 AI 客户端** | 为 Antigravity / Claude Code / Codex 接入 Hook 自动召回或 MCP 工具 | 按需接入 | **[接入 AI 编程助手指南](docs/zh/clients.md)** |
+| **2 · 本地语义搜索** | 加装 `[daemon]` + 本地 ONNX BGE 模型，换个说法也能搜到（纯离线） | 关闭 | **[进阶配置指南 · 本地语义向量](docs/zh/advanced.md#1-本地语义搜索onnx-bge)** |
+| **3 · 自动提炼与定时任务** | 持续采集对话、LLM 夜间提炼、一次性导入历史会话、三平台定时任务 | 关闭 | **[进阶配置指南 · 自动采集与提炼](docs/zh/advanced.md#2-持续会话采集与-llm-自动提炼)** |
+| **4 · 备份与隐私边界** | Git 自动提交/推送、隐私跳过口令（`#私密`/`#不记`）、软撤回与 `rebuild` | 关闭 | **[进阶配置指南 · Git 备份与隐私](docs/zh/advanced.md#5-git-自动备份与隐私边界)** |
+| **深入了解** | Markdown 事实源结构、双 SQLite 隔离、工作台安全模型与开发构建 | — | **[系统架构与开发指南](docs/zh/architecture.md)** |
 
 ---
 
-## 开发与构建
+## 文档导航
 
-- **Python 单测**：`python -B -m unittest discover -s tests/unit`
-- **前端工作台（`ui/`）**：仅修改 `ui/src/` 时需要 Node.js。执行 `cd ui && npm ci && npm run typecheck && npm run build` 即可确定性生成 `src/memcore/ui/static/` 下的三文件包。
-- **跨平台 CI**：在 macOS、Linux、Windows 上覆盖 Python 3.11–3.14 的树外核心包与 `[daemon]` wheel 验收，以及独立的前端安全扫描与构建校验任务。
+- **[多平台安装与排障指南](docs/zh/install.md)** — macOS / Linux / Windows 安装详解、`uv` / `pipx` / `venv`、`[daemon]` 可选包、升级与常见问题。
+- **[接入 AI 编程助手指南](docs/zh/clients.md)** — Antigravity、Claude Code、Codex 接线细节、MCP 配置与实测验证步骤。
+- **[进阶配置指南](docs/zh/advanced.md)** — 本地 ONNX 语义向量、持续采集与 LLM 提炼、历史导入、三平台定时任务与 Git 备份。
+- **[系统架构与开发指南](docs/zh/architecture.md)** — Markdown 目录结构、双库设计、双模式检索、安全边界与本地单测/前端构建。
+
+---
+
+## 许可协议
+
+本项目采用 [MIT 许可协议](LICENSE)。

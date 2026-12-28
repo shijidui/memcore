@@ -11,7 +11,8 @@ from pathlib import Path
 
 from memcore.onboarding import SetupError, execute
 from memcore.onboarding.export_scan import (
-    DOC_ASSETS, Scanner, check_archive, decode, scan_log_text, validate_name, validate_png, verify_wheel,
+    DOC_ASSETS, DOC_SVGS, PUBLIC_DOCS, Scanner, check_archive, decode, scan_log_text,
+    validate_name, validate_png, validate_svg, verify_wheel,
 )
 from memcore.platform.fs_acl import is_link
 
@@ -19,7 +20,10 @@ __all__ = ["export_oss", "main", "scan_log_text", "verify_wheel"]
 
 PUBLIC = "shijidui"
 UI_FILES = {"ui/package.json", "ui/package-lock.json", "ui/tsconfig.json", "ui/vite.config.ts", "ui/index.html"}
-FILES = {"LICENSE", "README.md", "README_zh.md", "pyproject.toml", ".github/workflows/ci.yml", *UI_FILES, *DOC_ASSETS}
+FILES = {
+    "LICENSE", "README.md", "README_zh.md", "pyproject.toml", ".github/workflows/ci.yml",
+    *UI_FILES, *DOC_ASSETS, *DOC_SVGS, *PUBLIC_DOCS,
+}
 TREES = ("src/memcore/", "tests/unit/", "tests/benchmarks/", "ui/src/")
 IGNORE = b".index/\n*.sqlite*\n__pycache__/\n*.py[cod]\ndist/\nbuild/\n*.egg-info/\n.venv/\n.DS_Store\nui/node_modules/\n"
 
@@ -60,8 +64,11 @@ def _snapshot(repo, commit, scanner, *, final=False):
         if name in DOC_ASSETS:
             validate_png(data)
         else:
+            text = decode(data)
+            if name in DOC_SVGS:
+                validate_svg(text)
             surface = "tree" if final else "content"
-            scanner.check(decode(data), "exporter" if name == "src/memcore/onboarding/exporter.py" else surface)
+            scanner.check(text, "exporter" if name == "src/memcore/onboarding/exporter.py" else surface)
         files[name] = data
     if not files:
         raise SetupError("No exportable files")

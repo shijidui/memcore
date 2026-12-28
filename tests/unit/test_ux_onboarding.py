@@ -18,7 +18,7 @@ from zipfile import ZIP_DEFLATED, ZipFile
 from memcore import cli
 from memcore.config import VaultPaths, resolve_vault_dir
 from memcore.onboarding import SetupError
-from memcore.onboarding.export_scan import DOC_ASSETS, validate_png, verify_wheel
+from memcore.onboarding.export_scan import DOC_ASSETS, DOC_SVGS, PUBLIC_DOCS, validate_png, validate_svg, verify_wheel
 from memcore.onboarding.exporter import export_oss
 from memcore.version import SOURCE_VERSION
 from test_layout import PYTHON_ENV
@@ -161,13 +161,31 @@ class Phase2DExportSecurityTests(unittest.TestCase):
     def test_stdlib_png_validator_checks_chunks_crc_and_trailing(self):
         # Clean synthetic PNG passes
         validate_png(_make_png(4, 4))
-        # Real committed demo screenshots pass
+        # Real committed demo screenshots, SVGs, and public docs pass
         repo_root = Path(__file__).resolve().parents[2]
         if (repo_root / "pyproject.toml").is_file():
             for rel in sorted(DOC_ASSETS):
                 p = repo_root / rel
                 self.assertTrue(p.is_file(), rel)
                 validate_png(p.read_bytes())
+            for rel in sorted(DOC_SVGS):
+                p = repo_root / rel
+                self.assertTrue(p.is_file(), rel)
+                validate_svg(p.read_text(encoding="utf-8"))
+            for rel in sorted(PUBLIC_DOCS):
+                p = repo_root / rel
+                self.assertTrue(p.is_file() and p.read_text(encoding="utf-8").strip(), rel)
+
+        # Unsafe SVG constructs rejected
+        for bad in (
+            '<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>',
+            '<svg xmlns="http://www.w3.org/2000/svg"><foreignObject/></svg>',
+            '<svg xmlns="http://www.w3.org/2000/svg" onload="x()"></svg>',
+            '<!DOCTYPE svg><svg xmlns="http://www.w3.org/2000/svg"></svg>',
+            '<svg xmlns="http://www.w3.org/2000/svg"><a href="javascript:alert(1)"/></svg>',
+        ):
+            with self.assertRaises(SetupError):
+                validate_svg(bad)
 
         # Disallowed text metadata chunk rejected
         with self.assertRaisesRegex(SetupError, "Disallowed PNG chunk"):
@@ -219,6 +237,10 @@ class Phase2DExportSecurityTests(unittest.TestCase):
         put("ui/node_modules/bad/index.js", b"SealedSecret\n")
         put("docs/assets/ui-home-light.png", _make_png(4, 4))
         put("docs/assets/unlisted.png", _make_png(4, 4))
+        put("docs/assets/memcore-mark-light.svg", b'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8"/>\n')
+        put("docs/assets/unlisted.svg", b'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8"/>\n')
+        put("docs/install.md", b"# Install\n")
+        put("docs/2026-12-26_internal_audit.md", b"SealedSecret\n")
         git("add", "-f", "--", ".")
         oid = git("commit-tree", git("write-tree"), "-m", "init")
         git("update-ref", "HEAD", oid)
@@ -226,8 +248,12 @@ class Phase2DExportSecurityTests(unittest.TestCase):
         rep = export_oss(repo, out, self.rules, ref=oid)
         self.assertIn("ui/src/App.tsx", rep["files"])
         self.assertIn("docs/assets/ui-home-light.png", rep["files"])
+        self.assertIn("docs/assets/memcore-mark-light.svg", rep["files"])
+        self.assertIn("docs/install.md", rep["files"])
         self.assertNotIn("ui/node_modules/bad/index.js", rep["files"])
         self.assertNotIn("docs/assets/unlisted.png", rep["files"])
+        self.assertNotIn("docs/assets/unlisted.svg", rep["files"])
+        self.assertNotIn("docs/2026-12-26_internal_audit.md", rep["files"])
 
     def test_wheel_rejects_oversized_member(self):
         whl = self.root / "big.whl"

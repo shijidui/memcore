@@ -1,0 +1,92 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" fill="none">
+  <defs>
+    <linearGradient id="vessel" x1="20" y1="10" x2="108" y2="118" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#27221d"/>
+      <stop offset="50%" stop-color="#171411"/>
+      <stop offset="100%" stop-color="#0b0a09"/>
+    </linearGradient>
+    <radialGradient id="lightwell" cx="50%" cy="14%" r="70%">
+      <stop offset="0%" stop-color="#e3934b" stop-opacity="0.17"/>
+      <stop offset="100%" stop-color="#e3934b" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="rim" x1="64" y1="10" x2="64" y2="118" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#fff5e3" stop-opacity="0.34"/>
+      <stop offset="45%" stop-color="#fff5e3" stop-opacity="0.08"/>
+      <stop offset="100%" stop-color="#000000" stop-opacity="0.45"/>
+    </linearGradient>
+    <radialGradient id="coreAura" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#e3934b" stop-opacity="0.25"/>
+      <stop offset="68%" stop-color="#e3934b" stop-opacity="0.04"/>
+      <stop offset="100%" stop-color="#e3934b" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="discFill" x1="48" y1="46" x2="80" y2="82" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#231e19"/>
+      <stop offset="100%" stop-color="#12100e"/>
+    </linearGradient>
+    <linearGradient id="outerRing" x1="94" y1="30" x2="34" y2="98" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#f3eee6" stop-opacity="0.40"/>
+      <stop offset="100%" stop-color="#f3eee6" stop-opacity="0.14"/>
+    </linearGradient>
+    <linearGradient id="frontOrbit" x1="24" y1="86" x2="104" y2="42" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#cf7b34" stop-opacity="0.24"/>
+      <stop offset="50%" stop-color="#fad096" stop-opacity="0.78"/>
+      <stop offset="100%" stop-color="#cf7b34" stop-opacity="0.28"/>
+    </linearGradient>
+    <linearGradient id="coreRing" x1="46" y1="45" x2="82" y2="83" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#fbd4a0"/>
+      <stop offset="50%" stop-color="#e3934b"/>
+      <stop offset="100%" stop-color="#b5621e"/>
+    </linearGradient>
+    <radialGradient id="satJewel" cx="35%" cy="30%" r="72%">
+      <stop offset="0%" stop-color="#82ebcd"/>
+      <stop offset="100%" stop-color="#38a686"/>
+    </radialGradient>
+    <filter id="softElev" x="-10%" y="-10%" width="120%" height="125%">
+      <feGaussianBlur stdDeviation="2.4"/>
+    </filter>
+  </defs>
+
+  <!-- Subtle optical ground elevation shadow -->
+  <path d="M 64.00,13.00 L 93.37,13.00 C 110.99,13.00 117.40,19.41 117.40,37.03 L 117.40,95.77 C 117.40,113.39 110.99,119.80 93.37,119.80 L 34.63,119.80 C 17.01,119.80 10.60,113.39 10.60,95.77 L 10.60,37.03 C 10.60,19.41 17.01,13.00 34.63,13.00 Z" fill="#000000" fill-opacity="0.54" filter="url(#softElev)"/>
+
+  <!-- Continuous-curvature squircle porcelain / obsidian vessel -->
+  <path d="M 64.00,10.00 L 93.70,10.00 C 111.52,10.00 118.00,16.48 118.00,34.30 L 118.00,93.70 C 118.00,111.52 111.52,118.00 93.70,118.00 L 34.30,118.00 C 16.48,118.00 10.00,111.52 10.00,93.70 L 10.00,34.30 C 10.00,16.48 16.48,10.00 34.30,10.00 Z" fill="url(#vessel)" stroke="#f3eee6" stroke-opacity="0.19" stroke-width="1"/>
+  <path d="M 64.00,10.00 L 93.70,10.00 C 111.52,10.00 118.00,16.48 118.00,34.30 L 118.00,93.70 C 118.00,111.52 111.52,118.00 93.70,118.00 L 34.30,118.00 C 16.48,118.00 10.00,111.52 10.00,93.70 L 10.00,34.30 C 10.00,16.48 16.48,10.00 34.30,10.00 Z" fill="url(#lightwell)"/>
+  <path d="M 64.00,11.20 L 93.04,11.20 C 110.46,11.20 116.80,17.54 116.80,34.96 L 116.80,93.04 C 116.80,110.46 110.46,116.80 93.04,116.80 L 34.96,116.80 C 17.54,116.80 11.20,110.46 11.20,93.04 L 11.20,34.96 C 11.20,17.54 17.54,11.20 34.96,11.20 Z" stroke="url(#rim)" stroke-width="1"/>
+
+  <!-- Soft central observatory glow -->
+  <circle cx="64" cy="64" r="32" fill="url(#coreAura)"/>
+
+  <!-- Back arc of tilted 3D orbital track -->
+  <path d="M 26.03,84.19 A 43.00,23.00 -28.0 0 1 101.97,43.81" stroke="#f3eee6" stroke-opacity="0.20" stroke-width="1.2" stroke-linecap="round"/>
+
+  <!-- Outer calibrated meridian ring & cardinal vernier ticks -->
+  <circle cx="64" cy="64" r="38.4" stroke="url(#outerRing)" stroke-width="1.25"/>
+  <line x1="98.80" y1="64.00" x2="104.20" y2="64.00" stroke="#e3934b" stroke-opacity="0.56" stroke-width="1.25" stroke-linecap="round"/>
+  <line x1="64.00" y1="98.80" x2="64.00" y2="104.20" stroke="#e3934b" stroke-opacity="0.56" stroke-width="1.25" stroke-linecap="round"/>
+  <line x1="29.20" y1="64.00" x2="23.80" y2="64.00" stroke="#e3934b" stroke-opacity="0.56" stroke-width="1.25" stroke-linecap="round"/>
+  <line x1="64.00" y1="29.20" x2="64.00" y2="23.80" stroke="#e3934b" stroke-opacity="0.56" stroke-width="1.25" stroke-linecap="round"/>
+
+  <!-- Central optical crystal vault disc & calibrated core ring -->
+  <circle cx="64" cy="64" r="17.6" fill="url(#discFill)" stroke="url(#coreRing)" stroke-width="2.15"/>
+  <circle cx="64" cy="64" r="12.4" stroke="#e3934b" stroke-opacity="0.18" stroke-width="0.75"/>
+
+  <!-- Precision-cut 4-facet architectural crystal nucleus -->
+  <path d="M 64.0,56.2 L 64.0,64.0 L 56.2,64.0 Z" fill="#fddba8"/>
+  <path d="M 64.0,56.2 L 71.8,64.0 L 64.0,64.0 Z" fill="#e89a52"/>
+  <path d="M 56.2,64.0 L 64.0,64.0 L 64.0,71.8 Z" fill="#d48036"/>
+  <path d="M 71.8,64.0 L 64.0,71.8 L 64.0,64.0 Z" fill="#9c5016"/>
+  <path d="M 64.0,62.0 L 66.0,64.0 L 64.0,66.0 L 62.0,64.0 Z" fill="#fff6e8" fill-opacity="0.76"/>
+
+  <!-- Front arc of tilted 3D orbital track with clean optical air gap around core -->
+  <path d="M 101.97,43.81 A 43.00,23.00 -28.0 0 1 26.03,84.19" stroke="url(#frontOrbit)" stroke-width="1.5" stroke-linecap="round"/>
+
+  <!-- Opposite exact orbital intersection micro-node (lower-left) -->
+  <circle cx="37.62" cy="91.90" r="4.0" fill="#181512"/>
+  <circle cx="37.62" cy="91.90" r="2.25" fill="#e3934b" fill-opacity="0.72"/>
+
+  <!-- Primary orbiting satellite jewel at exact upper-right orbital intersection -->
+  <circle cx="90.38" cy="36.10" r="6.8" fill="#181512" stroke="#4fc3a1" stroke-opacity="0.48" stroke-width="1.0"/>
+  <circle cx="90.38" cy="36.10" r="3.45" fill="url(#satJewel)"/>
+  <circle cx="89.48" cy="35.20" r="0.95" fill="#f2fffb" fill-opacity="0.9"/>
+</svg>

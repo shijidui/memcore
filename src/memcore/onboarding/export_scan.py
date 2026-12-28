@@ -6,6 +6,7 @@ import io
 import re
 import stat
 import struct
+import xml.etree.ElementTree as ET
 import zlib
 from email.parser import Parser
 from pathlib import Path, PurePosixPath
@@ -26,6 +27,23 @@ DOC_ASSETS = {
     "docs/assets/ui-memories-light.png",
     "docs/assets/ui-memories-dark.png",
 }
+DOC_SVGS = {
+    "docs/assets/memcore-mark-light.svg",
+    "docs/assets/memcore-mark-dark.svg",
+}
+PUBLIC_DOCS = {
+    "docs/install.md",
+    "docs/clients.md",
+    "docs/advanced.md",
+    "docs/architecture.md",
+    "docs/zh/install.md",
+    "docs/zh/clients.md",
+    "docs/zh/advanced.md",
+    "docs/zh/architecture.md",
+}
+_MAX_SVG_BYTES = 64 * 1024
+_SVG_NS = "http://www.w3.org/2000/svg"
+_UNSAFE_SVG_TAGS = {"script", "foreignobject", "iframe", "object", "embed", "image", "audio", "video", "use"}
 ASSETS = {"memcore/ui/static/" + name for name in ("index.html", "styles.css", "app.js")}
 DIST = f"memcore-{SOURCE_VERSION}.dist-info"
 
@@ -49,7 +67,7 @@ def validate_name(name, *, wheel=False):
         raise SetupError("Unsafe file path")
     if wheel and name in {f"{DIST}/{n}" for n in ("METADATA", "WHEEL", "RECORD")}:
         return
-    if not wheel and name in DOC_ASSETS:
+    if not wheel and (name in DOC_ASSETS or name in DOC_SVGS):
         return
     path = PurePosixPath(name)
     if not wheel and name.startswith("ui/") and path.suffix in UI_SOURCE_TEXT:
@@ -139,6 +157,31 @@ def validate_png(data: bytes) -> None:
     for y in range(height):
         if raw[y * row_step] > 4:
             raise SetupError("Invalid PNG scanline filter")
+
+
+def validate_svg(text: str) -> None:
+    """Strict self-contained SVG sanitizer for public README emblems."""
+    if not isinstance(text, str) or not text.strip() or len(text.encode("utf-8")) > _MAX_SVG_BYTES:
+        raise SetupError("Invalid SVG size")
+    stripped = text.strip()
+    if re.search(r"<!(?:DOCTYPE|ENTITY)|<\?xml-stylesheet", stripped, re.I):
+        raise SetupError("Disallowed SVG prolog or entity")
+    try:
+        root = ET.fromstring(stripped)
+    except ET.ParseError:
+        raise SetupError("Malformed SVG XML") from None
+    if root.tag not in ("svg", f"{{{_SVG_NS}}}svg"):
+        raise SetupError("Unexpected SVG root tag")
+    for elem in root.iter():
+        tag = elem.tag.rsplit("}", 1)[-1].lower()
+        if tag in _UNSAFE_SVG_TAGS:
+            raise SetupError(f"Disallowed SVG element: {tag}")
+        for attr, val in elem.attrib.items():
+            aname = attr.rsplit("}", 1)[-1].lower()
+            if aname.startswith("on") or aname == "href":
+                raise SetupError(f"Disallowed SVG attribute: {aname}")
+            if re.search(r"javascript:|data:|https?://", val, re.I) and val.strip() != _SVG_NS:
+                raise SetupError("Disallowed SVG URI reference")
 
 
 def decode(data):
