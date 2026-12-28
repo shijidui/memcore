@@ -26,6 +26,7 @@ DOC_ASSETS = {
     "docs/assets/ui-home-light.png",
     "docs/assets/ui-memories-light.png",
     "docs/assets/ui-memories-dark.png",
+    "docs/assets/ui-search-dark.png",
 }
 DOC_SVGS = {
     "docs/assets/memcore-mark-light.svg",

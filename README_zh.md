@@ -53,7 +53,8 @@ MemCore 把 AI 长期记忆做成一本**只存在你电脑上的个人工程笔
 - **零 LLM 密钥开箱即用，进阶能力默认全关**：安装后即可零依赖运行记录、搜索与本地 Web 工作台；本地语义向量、持续会话采集、大模型自动提炼与 Git 自动备份在新库上全部默认**关闭**，按需逐项开启。
 
 <p align="center">
-  <img alt="MemCore 显式搜索展示 AtlasDB v2.5 与 v2.4 的未确认参考透明提示" src="docs/assets/ui-memories-light.png" width="92%">
+  <a href="docs/assets/ui-memories-light.png#gh-light-mode-only"><img alt="MemCore 显式搜索展示 AtlasDB v2.5 与 v2.4 的未确认参考透明提示" src="docs/assets/ui-memories-light.png#gh-light-mode-only" width="92%"></a>
+  <a href="docs/assets/ui-search-dark.png#gh-dark-mode-only"><img alt="MemCore 显式搜索展示 AtlasDB v2.5 与 v2.4 的未确认参考透明提示（深色模式）" src="docs/assets/ui-search-dark.png#gh-dark-mode-only" width="92%"></a>
 </p>
 <p align="center">
   <sub>主动搜索 <code>AtlasDB v2.5</code> 时，命中相近的 <code>v2.4</code> 约束并清晰标出「Related reference — match unconfirmed」。</sub>

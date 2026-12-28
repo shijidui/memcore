@@ -53,7 +53,8 @@ MemCore treats AI memory like a **personal engineering notebook on your own disk
 - **Zero-LLM cold start, strictly opt-in automation.** Install, record memories, search, and browse the built-in local Web UI with zero API keys and zero heavy ML dependencies. Local semantic vectors, session capture, LLM distillation, and Git auto-backup all start **off**.
 
 <p align="center">
-  <img alt="MemCore explicit search showing the unconfirmed-match transparency notice for AtlasDB v2.5 vs v2.4" src="docs/assets/ui-memories-light.png" width="92%">
+  <a href="docs/assets/ui-memories-light.png#gh-light-mode-only"><img alt="MemCore explicit search showing the unconfirmed-match transparency notice for AtlasDB v2.5 vs v2.4" src="docs/assets/ui-memories-light.png#gh-light-mode-only" width="92%"></a>
+  <a href="docs/assets/ui-search-dark.png#gh-dark-mode-only"><img alt="MemCore explicit search showing the unconfirmed-match transparency notice for AtlasDB v2.5 vs v2.4 (dark mode)" src="docs/assets/ui-search-dark.png#gh-dark-mode-only" width="92%"></a>
 </p>
 <p align="center">
   <sub>Explicit search for <code>AtlasDB v2.5</code> surfaces the related <code>v2.4</code> constraint with a clear unconfirmed-match notice.</sub>
